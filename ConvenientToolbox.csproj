@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{6C3B9D41-2A57-4E8B-9F16-5D2C7A8B4E03}</ProjectGuid>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>ConvenientToolbox</RootNamespace>
+    <AssemblyName>ConvenientToolbox</AssemblyName>
+    <!-- SolidWorks 2024 要求 .NET Framework 4.8，不能用 .NET 8/9 -->
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <!-- 按 F5 调试时直接启动 SolidWorks -->
+    <StartAction>Program</StartAction>
+    <StartProgram>D:\SW2024\SolidWorks2024\SOLIDWORKS\SLDWORKS.exe</StartProgram>
+    <TargetFrameworkProfile />
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- 编译后自动把 DLL 注册进注册表（需要 VS 以管理员身份运行） -->
+    <RegisterForComInterop>true</RegisterForComInterop>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <RegisterForComInterop>true</RegisterForComInterop>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <!-- 三个 Interop 引用：EmbedInteropTypes 必须为 False，否则编译报"无法嵌入互操作类型" -->
+    <Reference Include="SolidWorks.Interop.sldworks">
+      <HintPath>D:\SW2024\SolidWorks2024\SOLIDWORKS\api\redist\SolidWorks.Interop.sldworks.dll</HintPath>
+      <Private>True</Private>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+    <Reference Include="SolidWorks.Interop.swconst">
+      <HintPath>D:\SW2024\SolidWorks2024\SOLIDWORKS\api\redist\SolidWorks.Interop.swconst.dll</HintPath>
+      <Private>True</Private>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+    <Reference Include="SolidWorks.Interop.swpublished">
+      <HintPath>D:\SW2024\SolidWorks2024\SOLIDWORKS\api\redist\SolidWorks.Interop.swpublished.dll</HintPath>
+      <Private>True</Private>
+      <EmbedInteropTypes>False</EmbedInteropTypes>
+    </Reference>
+    <!-- 提供 SwAddin 特性与 BitmapHandler（读内嵌图标） -->
+    <Reference Include="SolidWorksTools">
+      <HintPath>D:\SW2024\SolidWorks2024\SOLIDWORKS\solidworkstools.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+
+    <!-- 主框架：插件入口 + 工具栏 + 窗口 + 扩展接口（不含任何业务逻辑） -->
+    <Compile Include="Addin\SwAddin.cs" />
+    <Compile Include="Addin\AddinLog.cs" />
+    <Compile Include="Addin\ToolboxHost.cs" />
+    <Compile Include="Addin\IToolboxHost.cs" />
+    <Compile Include="Addin\IToolboxFeature.cs" />
+    <Compile Include="Addin\FeatureRegistry.cs" />
+
+    <!-- 通用外观层：配色、动画、纹理、自绘控件、主窗口、弹窗 -->
+    <Compile Include="UI\Theme.cs" />
+    <Compile Include="UI\Anim.cs" />
+    <Compile Include="UI\Texture.cs" />
+    <Compile Include="UI\ShellForm.cs" />
+    <Compile Include="UI\Controls\UiButton.cs" />
+    <Compile Include="UI\Controls\UiCard.cs" />
+    <Compile Include="UI\Controls\UiBadge.cs" />
+    <Compile Include="UI\Controls\StatCard.cs" />
+    <Compile Include="UI\Controls\FilterChip.cs" />
+    <Compile Include="UI\Controls\NavItem.cs" />
+    <Compile Include="UI\Controls\UiProgressBar.cs" />
+    <Compile Include="UI\Controls\HeroPanel.cs" />
+    <Compile Include="UI\Controls\UiDialogForm.cs" />
+    <Compile Include="UI\Dialogs\MessageForm.cs" />
+    <Compile Include="UI\Dialogs\WhitelistForm.cs" />
+    <Compile Include="UI\Dialogs\ScanCheckForm.cs" />
+
+    <!-- 数据模型 -->
+    <Compile Include="Models\PartTypeCatalog.cs" />
+
+    <!-- 功能① 配置整理：界面 / 扫描 / 属性写入 / 白名单 / 文档信息 -->
+    <Compile Include="Tabs\ConfigOrganizer\ConfigOrganizerFeature.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\ConfigOrganizerPage.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\PartRecord.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\PartScanner.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\ComponentLocator.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\PropertyWriter.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\ConfigGenerator.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\SwDocService.cs" />
+    <Compile Include="Tabs\ConfigOrganizer\WhitelistStore.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 工具栏图标：必须是内嵌资源，资源名 = 命名空间.文件名 -->
+    <EmbeddedResource Include="mainicon_20.png" />
+    <EmbeddedResource Include="mainicon_32.png" />
+    <EmbeddedResource Include="mainicon_40.png" />
+    <EmbeddedResource Include="mainicon_64.png" />
+    <EmbeddedResource Include="mainicon_96.png" />
+    <EmbeddedResource Include="mainicon_128.png" />
+    <EmbeddedResource Include="toolbar20x.png" />
+    <EmbeddedResource Include="toolbar32x.png" />
+    <EmbeddedResource Include="toolbar40x.png" />
+    <EmbeddedResource Include="toolbar64x.png" />
+    <EmbeddedResource Include="toolbar96x.png" />
+    <EmbeddedResource Include="toolbar128x.png" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
