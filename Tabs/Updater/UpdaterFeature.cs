@@ -40,6 +40,18 @@ namespace ConvenientToolbox.Tabs.Updater
             get { return Color.FromArgb(18, 183, 106); }
         }
 
+        /// <summary>默认窗口大小。内容不多，不用占太大地方</summary>
+        public Size PreferredSize
+        {
+            get { return new Size(940, 680); }
+        }
+
+        /// <summary>最小窗口大小</summary>
+        public Size MinimumWindowSize
+        {
+            get { return new Size(820, 580); }
+        }
+
         public Control CreatePage(IToolboxHost host)
         {
             return new UpdaterPage(host);

@@ -8,7 +8,7 @@ namespace ConvenientToolbox.Addin
     /// 功能注册表——整个工具箱的"功能清单"。
     ///
     /// ★ 新增一个功能，只需要在这里加一行，然后去 SwAddin 加对应的回调方法。
-    ///   工具栏按钮、左侧导航、页面容器都会自动出现，框架代码一行不用改。
+    ///   工具栏按钮会自动出现，点它就是打开这个功能自己的窗口，框架代码一行不用改。
     /// </summary>
     public static class FeatureRegistry
     {

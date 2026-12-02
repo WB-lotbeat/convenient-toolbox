@@ -1,64 +1,56 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-using ConvenientToolbox.Addin;
-using ConvenientToolbox.UI.Controls;
 
 namespace ConvenientToolbox.UI
 {
     /// <summary>
-    /// 工具箱主窗口（WinForm 无边框窗体）。
+    /// 窗口骨架（WinForm 无边框窗体）—— 只管"长得像个窗口"，不管里面装什么。
     ///
     /// 布局结构：
     ///   ┌──────────────────────────────────────────────┐
-    ///   │ 标题栏（深色，可拖动，右上角最小化/最大化/关闭） │
-    ///   ├───────────┬──────────────────────────────────┤
-    ///   │ 侧边导航   │  功能页内容区（浅色）              │
-    ///   │ 配置整理   │                                  │
-    ///   └───────────┴──────────────────────────────────┘
+    ///   │ 标题栏（深色渐变，可拖动，右上角最小化/最大化/关闭）│
+    ///   ├──────────────────────────────────────────────┤
+    ///   │ 内容区（浅色，一个功能页整块铺满）                │
+    ///   └──────────────────────────────────────────────┘
+    ///
+    /// 【和 v1.1.0 的 ShellForm 有什么区别】
+    ///   去掉了左侧 212px 的导航栏和"多页面切换"，因为现在改成
+    ///   「一个功能 = 一个独立窗口」，窗口里只装一个功能页，不需要切换。
+    ///   除此之外的视觉（深色渐变顶栏、18px 圆角、品牌图标、噪点纹理）
+    ///   和 v1.1.0 完全一致，没有改动。
     ///
     /// 【为什么不用原生边框】原生标题栏是 Windows 经典蓝条，和 SolidWorks 的浅灰界面
     /// 以及现代 App 的观感都不搭。改成无边框后自己画标题栏，就能做出 App 级的效果。
     /// 代价是要自己处理"拖动窗口"和"边缘拉伸"，下面 WndProc 里就是干这两件事。
     /// </summary>
-    public class ShellForm : Form
+    public class ShellBase : Form
     {
         private const int TitleH = 48;
-        private const int SidebarW = 212;
 
         /// <summary>窗口圆角半径。越大越圆，18 接近 Windows 11 的观感</summary>
         private const int CornerRadius = 18;
 
-        private readonly IToolboxHost _host;
-        private readonly IList<IToolboxFeature> _features;
-
-        private readonly Dictionary<string, NavItem> _navs = new Dictionary<string, NavItem>();
-        private readonly Dictionary<string, Control> _pages = new Dictionary<string, Control>();
+        /// <summary>
+        /// 第几个打开的窗口（用来错开位置）。
+        /// 两个功能窗口如果都居中显示，会完全重叠，看起来像"只开了一个"。
+        /// 每开一个新窗口就往右下挪 26px，一眼能看出开了两个。
+        /// </summary>
+        private static int _cascade;
 
         private ShellPanel _titleBar;
-        private ShellPanel _sidebar;
         private Panel _content;
+        private Label _lblBrand;
         private Label _lblFeature;
         private WindowGlyphButton _btnMin;
         private WindowGlyphButton _btnMax;
         private WindowGlyphButton _btnClose;
 
-        public ShellForm(IToolboxHost host, IList<IToolboxFeature> features)
+        protected ShellBase()
         {
-            _host = host;
-            _features = features;
-
-            // 让宿主知道"窗口是哪个"，这样页面里调用 ShowFeature 才能生效
-            ToolboxHost th = host as ToolboxHost;
-            if (th != null) th.Attach(this);
-
             BuildWindow();
             BuildTitleBar();
-            BuildSidebar();
-
-            if (_features.Count > 0) ShowFeature(_features[0].Key);
         }
 
         #region 窗口骨架
@@ -68,8 +60,8 @@ namespace ConvenientToolbox.UI
             Text = "convenient工具箱";
             FormBorderStyle = FormBorderStyle.None;   // 去掉系统边框，全部自己画
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(1180, 800);
-            MinimumSize = new Size(1000, 680);
+            ClientSize = new Size(1000, 700);
+            MinimumSize = new Size(820, 560);
             BackColor = Theme.AppBg;
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);   // 改变大小时重画圆角边框
@@ -85,37 +77,30 @@ namespace ConvenientToolbox.UI
             _content.Dock = DockStyle.Fill;
             _content.BackColor = Theme.AppBg;
 
-            _sidebar = new ShellPanel();
-            _sidebar.IsSidebar = true;
-            _sidebar.Dock = DockStyle.Left;
-            _sidebar.Width = SidebarW;
-            _sidebar.BackColor = Theme.SidebarBg;
-
             _titleBar = new ShellPanel();
             _titleBar.IsTitleBar = true;
             _titleBar.Dock = DockStyle.Top;
             _titleBar.Height = TitleH;
             _titleBar.BackColor = Theme.SidebarBg;
 
-            // ★ 顺序很重要：先加 Fill，再加 Left，最后加 Top。
-            //   反过来加会导致侧边栏跑到标题栏上面去。
+            // ★ 顺序很重要：先加 Fill，再加 Top。
+            //   反过来加会导致标题栏被内容区盖住。
             Controls.Add(_content);
-            Controls.Add(_sidebar);
             Controls.Add(_titleBar);
         }
 
         private void BuildTitleBar()
         {
-            Label app = new Label();
-            app.Text = "convenient工具箱";
-            app.ForeColor = Color.White;
-            app.Font = Theme.H2;
-            app.AutoSize = false;
-            app.TextAlign = ContentAlignment.MiddleLeft;
-            app.Location = new Point(54, 0);      // 左边 18~44px 留给自绘的图标
-            app.Size = new Size(140, TitleH);
-            app.BackColor = Color.Transparent;
-            _titleBar.Controls.Add(app);
+            _lblBrand = new Label();
+            _lblBrand.Text = "convenient工具箱";
+            _lblBrand.ForeColor = Color.White;
+            _lblBrand.Font = Theme.H2;
+            _lblBrand.AutoSize = false;
+            _lblBrand.TextAlign = ContentAlignment.MiddleLeft;
+            _lblBrand.Location = new Point(54, 0);      // 左边 18~44px 留给自绘的图标
+            _lblBrand.Size = new Size(140, TitleH);
+            _lblBrand.BackColor = Color.Transparent;
+            _titleBar.Controls.Add(_lblBrand);
 
             _lblFeature = new Label();
             _lblFeature.Text = "";
@@ -146,10 +131,44 @@ namespace ConvenientToolbox.UI
 
             // 让标题栏本体和上面的文字都能拖动窗口（子控件会吃掉鼠标消息，必须逐个挂）
             HookDrag(_titleBar);
-            HookDrag(app);
+            HookDrag(_lblBrand);
             HookDrag(_lblFeature);
 
             LayoutTitleButtons();
+        }
+
+        /// <summary>
+        /// 设置标题栏上显示的功能名和它的强调色。
+        /// 配置整理是蓝的、插件更新是绿的，多个窗口同时开着也一眼分得清。
+        /// </summary>
+        public void SetFeatureInfo(string featureName, Color accent)
+        {
+            if (_lblFeature == null) return;
+
+            _lblFeature.Text = string.IsNullOrEmpty(featureName) ? "" : "· " + featureName;
+
+            // 强调色在深色顶栏上会偏暗，往白色方向提亮 45% 才看得清
+            _lblFeature.ForeColor = Theme.Tint(accent, 0.45f);
+
+            // 窗口标题也带上功能名，任务栏里能区分
+            Text = "convenient工具箱" + (string.IsNullOrEmpty(featureName) ? "" : " · " + featureName);
+        }
+
+        /// <summary>
+        /// 把功能页塞进内容区。页面统一 Dock=Fill，跟着窗口一起缩放。
+        /// </summary>
+        public void SetContent(Control page)
+        {
+            if (_content == null || page == null) return;
+
+            page.Dock = DockStyle.Fill;
+            _content.Controls.Add(page);
+        }
+
+        /// <summary>内容区（一般不用直接碰，用 SetContent 就行）</summary>
+        protected Panel ContentHost
+        {
+            get { return _content; }
         }
 
         private void LayoutTitleButtons()
@@ -165,8 +184,9 @@ namespace ConvenientToolbox.UI
         }
 
         /// <summary>
-        /// 窗口显示后做一次"别超出屏幕"的修正：
-        /// 大屏笔记本 125%/150% 缩放下，按设计尺寸弹出的窗口可能比屏幕还大。
+        /// 窗口显示后做两件事：
+        ///   1. 别超出屏幕 —— 125%/150% 缩放下，按设计尺寸弹出的窗口可能比屏幕还大；
+        ///   2. 错开位置   —— 第二个窗口往右下挪 26px，不然后开的会完全盖住先开的。
         /// </summary>
         protected override void OnLoad(EventArgs e)
         {
@@ -182,7 +202,19 @@ namespace ConvenientToolbox.UI
             if (Width < MinimumSize.Width) Width = MinimumSize.Width;
             if (Height < MinimumSize.Height) Height = MinimumSize.Height;
 
-            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+            int step = (_cascade % 5) * 26;
+            _cascade++;
+
+            int x = wa.Left + (wa.Width - Width) / 2 + step;
+            int y = wa.Top + (wa.Height - Height) / 2 + step;
+
+            // 挪出去之后要保证还在屏幕里
+            if (x + Width > wa.Right) x = wa.Right - Width;
+            if (y + Height > wa.Bottom) y = wa.Bottom - Height;
+            if (x < wa.Left) x = wa.Left;
+            if (y < wa.Top) y = wa.Top;
+
+            Location = new Point(x, y);
 
             UpdateWindowRegion();
         }
@@ -274,165 +306,6 @@ namespace ConvenientToolbox.UI
 
         #endregion
 
-        #region 侧边导航
-
-        private void BuildSidebar()
-        {
-            Label caption = new Label();
-            caption.Text = "功能";
-            caption.ForeColor = Color.FromArgb(110, 122, 143);
-            caption.Font = Theme.Small;
-            caption.AutoSize = true;
-            caption.Location = new Point(26, 16);
-            _sidebar.Controls.Add(caption);
-
-            int y = 44;
-
-            foreach (IToolboxFeature f in _features)
-            {
-                NavItem nav = new NavItem();
-                nav.Caption = f.Title;
-                nav.Glyph = FirstChar(f.Title);
-                nav.Accent = f.Accent;
-                nav.Location = new Point(0, y);
-                nav.Size = new Size(SidebarW, 44);
-
-                string key = f.Key;           // 闭包安全：每个循环变量单独持有
-                nav.Click += delegate { ShowFeature(key); };
-
-                _sidebar.Controls.Add(nav);
-                _navs[f.Key] = nav;
-                y += 48;
-            }
-
-            Label ver = new Label();
-            ver.Text = "v1.0.0";
-            ver.ForeColor = Color.FromArgb(96, 108, 128);
-            ver.Font = Theme.Small;
-            ver.Dock = DockStyle.Bottom;
-            ver.Height = 34;
-            ver.TextAlign = ContentAlignment.MiddleCenter;
-            _sidebar.Controls.Add(ver);
-        }
-
-        private static string FirstChar(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return "?";
-            return s.Substring(0, 1);
-        }
-
-        #endregion
-
-        #region 页面切换
-
-        /// <summary>
-        /// 显示指定功能页。页面是"第一次打开才创建"，所以启动很快，
-        /// 也只有你用到的功能才会去调 SolidWorks API。
-        /// </summary>
-        public void ShowFeature(string featureKey)
-        {
-            if (string.IsNullOrEmpty(featureKey)) return;
-
-            Control page;
-            if (!_pages.TryGetValue(featureKey, out page))
-            {
-                IToolboxFeature feature = FindFeature(featureKey);
-                if (feature == null) return;
-
-                page = feature.CreatePage(_host);
-                if (page == null) return;
-
-                page.Dock = DockStyle.Fill;
-                page.Visible = false;
-                _content.Controls.Add(page);
-                _pages.Add(featureKey, page);
-            }
-
-            foreach (KeyValuePair<string, Control> kv in _pages)
-            {
-                kv.Value.Visible = false;
-            }
-
-            page.Visible = true;
-            page.BringToFront();
-
-            // 页面入场：从下方 12px 处轻轻"升"到位（只裁剪不重排，所以不卡）
-            AnimatePageIn(page);
-
-            foreach (KeyValuePair<string, NavItem> kv in _navs)
-            {
-                kv.Value.Selected = (kv.Key == featureKey);
-            }
-
-            IToolboxFeature current = FindFeature(featureKey);
-            if (current != null && _lblFeature != null)
-            {
-                _lblFeature.Text = "· " + current.Title;
-            }
-        }
-
-        private IToolboxFeature FindFeature(string key)
-        {
-            foreach (IToolboxFeature f in _features)
-            {
-                if (f.Key == key) return f;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// 页面入场动画：把页面外形从"往下偏 12px"平滑收回到原位。
-        ///
-        /// 【为什么不直接移动控件】页面是 Dock=Fill 的，改 Location 会被布局立刻改回去，
-        /// 而且每帧重排子控件非常卡。这里用 Region（裁剪区域）做视觉偏移：
-        /// 只影响"画在哪"，不影响布局，代价极小。
-        /// </summary>
-        private void AnimatePageIn(Control page)
-        {
-            if (page == null || page.Width <= 0 || page.Height <= 0) return;
-
-            if (!Animator.Enabled)
-            {
-                ClearRegion(page);
-                return;
-            }
-
-            Tween tw = new Tween(0, 1, 240);
-
-            Animator.Run(page, delegate (double dt)
-            {
-                tw.Step(dt * 1000.0);
-                double p = tw.Progress;
-
-                if (p >= 1)
-                {
-                    ClearRegion(page);
-                    return false;      // 动画结束，自动注销
-                }
-
-                double eased = Easing.OutCubic(p);
-                int offset = (int)Math.Round(12.0 * (1.0 - eased));
-                if (offset < 0) offset = 0;
-
-                Region old = page.Region;
-                page.Region = new Region(new Rectangle(0, offset, page.Width, Math.Max(1, page.Height - offset)));
-                if (old != null) old.Dispose();
-
-                return true;
-            });
-        }
-
-        private static void ClearRegion(Control c)
-        {
-            if (c == null) return;
-
-            Region old = c.Region;
-            c.Region = null;
-            if (old != null) old.Dispose();
-        }
-
-        #endregion
-
         #region 拖动与边缘拉伸
 
         private const int WM_NCHITTEST = 0x0084;
@@ -512,7 +385,8 @@ namespace ConvenientToolbox.UI
                     else if (right) m.Result = (IntPtr)HTRIGHT;
                     else if (top) m.Result = (IntPtr)HTTOP;
                     else if (bottom) m.Result = (IntPtr)HTBOTTOM;
-                    else if (p.Y < _titleBar.Height && p.X < ClientSize.Width - _btnMin.Width * 3)
+                    else if (_titleBar != null && p.Y < _titleBar.Height
+                             && p.X < ClientSize.Width - (_btnMin != null ? _btnMin.Width * 3 : 138))
                     {
                         // 标题栏空白处：交给系统当作"标题栏"处理，拖动和双击最大化就都能用了
                         m.Result = (IntPtr)HTCAPTION;
@@ -528,7 +402,7 @@ namespace ConvenientToolbox.UI
     }
 
     /// <summary>
-    /// 标题栏 / 侧边栏的专用面板：自己画渐变、颗粒纹理、分隔线和品牌图标。
+    /// 标题栏的专用面板：自己画渐变、颗粒纹理、分隔线和品牌图标。
     ///
     /// 【为什么要单独一个类】深色区域如果只用纯色填充，会像贴了一张色纸；
     /// 加上极淡的上下渐变 + 细颗粒，才有"金属/磨砂"的厚度感。
@@ -539,9 +413,6 @@ namespace ConvenientToolbox.UI
     {
         /// <summary>是不是窗口顶栏（顶栏额外画底部分隔线和左侧图标）</summary>
         public bool IsTitleBar { get; set; }
-
-        /// <summary>是不是左侧导航栏（画右侧 1px 亮线）</summary>
-        public bool IsSidebar { get; set; }
 
         public ShellPanel()
         {
@@ -589,14 +460,6 @@ namespace ConvenientToolbox.UI
                 }
 
                 DrawBrandMark(g, new Rectangle(18, (r.Height - 26) / 2, 26, 26));
-            }
-            else if (IsSidebar)
-            {
-                // 右侧 1px 亮线，让侧边栏从内容区"立"起来
-                using (Pen p = new Pen(Color.FromArgb(34, 42, 60)))
-                {
-                    g.DrawLine(p, r.Width - 1, 0, r.Width - 1, r.Height);
-                }
             }
 
             base.OnPaint(e);

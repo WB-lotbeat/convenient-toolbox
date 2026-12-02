@@ -40,6 +40,18 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             get { return Color.FromArgb(47, 111, 237); }
         }
 
+        /// <summary>默认窗口大小。这个功能要放清单表格，给宽一点</summary>
+        public Size PreferredSize
+        {
+            get { return new Size(1180, 820); }
+        }
+
+        /// <summary>最小窗口大小。再窄表格就挤成一列了</summary>
+        public Size MinimumWindowSize
+        {
+            get { return new Size(980, 660); }
+        }
+
         public Control CreatePage(IToolboxHost host)
         {
             return new ConfigOrganizerPage(host);

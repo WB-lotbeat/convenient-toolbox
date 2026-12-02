@@ -18,7 +18,7 @@ namespace ConvenientToolbox.Addin
     /// 这个类干三件事：
     ///   1. 在 SolidWorks 里注册一个工具栏选项卡「convenient工具箱」；
     ///   2. 选项卡里给每个功能放一个按钮（「配置整理」「插件更新」）；
-    ///   3. 点按钮 → 打开工具箱窗口并直接切到对应功能页。
+    ///   3. 点按钮 → 打开这个功能自己的独立窗口（每个功能一个窗口，互不影响）。
     ///
     /// ★ 新增功能时要改的地方只有两处（其余都是自动的）：
     ///   ① FeatureRegistry.CreateAll() 里加一行；
@@ -42,8 +42,11 @@ namespace ConvenientToolbox.Addin
         private BitmapHandler _bmp;
         private int _addinId;
 
-        /// <summary>工具箱窗口（复用一个，关掉再开就是新的）</summary>
-        private ShellForm _shell;
+        /// <summary>
+        /// 窗口管家。每个功能一个独立窗口，它记着"哪个功能开着窗口"，
+        /// 同一个功能连点几次也只会有一个窗口（已开就提到最前）。
+        /// </summary>
+        private ToolboxHost _host;
 
         /// <summary>功能清单（从 FeatureRegistry 拿）</summary>
         private List<IToolboxFeature> _features;
@@ -204,13 +207,11 @@ namespace ConvenientToolbox.Addin
             catch { }
 
             // 先关窗口：窗口里还持有 SolidWorks 对象，不关就释放会崩
-            ShellForm shell = _shell;
-            _shell = null;
-            if (shell != null)
+            ToolboxHost host = _host;
+            _host = null;
+            if (host != null)
             {
-                try { shell.Close(); }
-                catch { }
-                try { shell.Dispose(); }
+                try { host.CloseAll(); }
                 catch { }
             }
 
@@ -502,16 +503,16 @@ namespace ConvenientToolbox.Addin
 
         #region 按钮回调（方法名必须与 IToolboxFeature.CommandCallback 一致）
 
-        /// <summary>工具栏按钮「配置整理」</summary>
+        /// <summary>工具栏按钮「配置整理」→ 打开它自己的窗口</summary>
         public void CmdConfigOrganizer()
         {
-            OpenShell("config-organizer");
+            OpenFeature("config-organizer");
         }
 
-        /// <summary>工具栏按钮「插件更新」</summary>
+        /// <summary>工具栏按钮「插件更新」→ 打开它自己的窗口</summary>
         public void CmdUpdater()
         {
-            OpenShell("updater");
+            OpenFeature("updater");
         }
 
         #endregion
@@ -638,44 +639,28 @@ namespace ConvenientToolbox.Addin
 
         #endregion
 
-        #region 打开工具箱窗口
+        #region 打开功能窗口
 
         /// <summary>
-        /// 打开（或前置）工具箱窗口，并切到指定功能页。
+        /// 打开指定功能的窗口（已经开着就提到最前）。
+        /// 窗口管家只创建一次，之后一直复用，这样"哪个功能开着窗口"才记得住。
         /// </summary>
-        private void OpenShell(string featureKey)
+        private void OpenFeature(string featureKey)
         {
             try
             {
-                if (_shell == null || _shell.IsDisposed)
+                if (_host == null)
                 {
                     if (_features == null) _features = FeatureRegistry.CreateAll();
-
-                    ToolboxHost host = new ToolboxHost(_swApp);
-                    ShellForm shell = new ShellForm(host, _features);
-                    shell.FormClosed += delegate { _shell = null; };
-
-                    _shell = shell;
+                    _host = new ToolboxHost(_swApp, _features);
                 }
 
-                _shell.ShowFeature(featureKey);
-
-                if (!_shell.Visible) _shell.Show();
-                if (_shell.WindowState == System.Windows.Forms.FormWindowState.Minimized)
-                {
-                    _shell.WindowState = System.Windows.Forms.FormWindowState.Normal;
-                }
-
-                // SolidWorks 主窗口有时会把新开的窗口压到后面，这里强制提到最前
-                _shell.TopMost = true;
-                _shell.TopMost = false;
-                _shell.Activate();
-                _shell.BringToFront();
+                _host.Open(featureKey);
             }
             catch (Exception ex)
             {
                 System.Windows.Forms.MessageBox.Show(
-                    "打开工具箱失败：" + ex.GetType().Name + "\n" + ex.Message,
+                    "打开窗口失败：" + ex.GetType().Name + "\n" + ex.Message,
                     "convenient工具箱");
             }
         }
