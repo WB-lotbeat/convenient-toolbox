@@ -1064,9 +1064,28 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             // ---- 第一步：先选"这次要检查哪些类型" ----
             // 勾上的类型算合格；没勾的算"不在检查范围内"，它的零件会被列出来。
-            // 这一步只影响本次判定，不改动「合法零件类型」清单。
+            // 弹窗里还能直接新增类型 —— 那些类型会同时进「合法零件类型」清单（见下面 added）。
             List<string> picked;
-            if (!ScanCheckForm.Pick(OwnerWindow(), _whitelist.Items, _legal, out picked)) return;
+            List<string> added;
+            if (!ScanCheckForm.Pick(OwnerWindow(), _whitelist.Items, _legal, out picked, out added)) return;
+
+            // 把弹窗里新加的类型落到磁盘，否则下次检查它们又变成"不在清单里"的异常项
+            string addedNote = "";
+            if (added != null && added.Count > 0)
+            {
+                List<string> reallyAdded = new List<string>();
+                foreach (string t in added)
+                {
+                    if (_whitelist.Add(t)) reallyAdded.Add(t);
+                }
+
+                if (reallyAdded.Count > 0)
+                {
+                    LoadTypeCombo();   // 双击改类型时下拉框里要能选到新类型
+                    addedNote = " 本次新增 " + reallyAdded.Count + " 种类型并已记入「合法零件类型」：" +
+                                string.Join("、", reallyAdded.ToArray()) + "。";
+                }
+            }
 
             SetLegalTypes(picked);
 
@@ -1161,7 +1180,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 }
             }
 
-            SetStatus(msg, !r.Success);
+            SetStatus(msg + addedNote, !r.Success);
 
             // 把"插件读到的东西"和"界面最后显示的东西"写进同一份诊断文件，
             // 出问题时能直接看出是"没扫到"还是"扫到了但被筛掉了"。

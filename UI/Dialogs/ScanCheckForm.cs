@@ -31,15 +31,26 @@ namespace ConvenientToolbox.UI.Dialogs
         private CheckedListBox _list;
         private Label _hint;
         private UiButton _btnOk;
+        private TextBox _txtNew;
 
         private int _total;
 
         /// <summary>用户本次勾选的类型（只在 DialogResult.OK 时有意义）</summary>
         public List<string> SelectedTypes { get; private set; }
 
+        /// <summary>
+        /// 用户在这个弹窗里**新加**的类型（只在 DialogResult.OK 时有意义）。
+        ///
+        /// 【为什么要单独交出去】新加的type不只是"这次查一下"，它必须同时进入
+        /// 「合法零件类型」清单，否则下次检查又变成"不在清单里"的异常项，
+        /// 用户会以为加了个假的。所以由调用方（ConfigOrganizerPage）负责落盘。
+        /// </summary>
+        public List<string> AddedTypes { get; private set; }
+
         private ScanCheckForm(IList<string> legalTypes, ICollection<string> preChecked)
         {
             SelectedTypes = new List<string>();
+            AddedTypes = new List<string>();
 
             // ---- 去重、去空，顺便保持「合法零件类型」里的原有顺序 ----
             List<string> items = new List<string>();
@@ -61,7 +72,7 @@ namespace ConvenientToolbox.UI.Dialogs
             if (listHeight > 330) listHeight = 330;
 
             int width = 476;
-            ClientSize = new Size(width, 120 + listHeight + 10 + 26 + 10 + BtnH + 18);
+            ClientSize = new Size(width, 152 + listHeight + 10 + 26 + 10 + BtnH + 18);
 
             BuildUi(items, preChecked, listHeight);
             UpdateHint(CountChecked());
@@ -73,7 +84,18 @@ namespace ConvenientToolbox.UI.Dialogs
         /// </summary>
         public static bool Pick(IWin32Window owner, IList<string> legalTypes, ICollection<string> preChecked, out List<string> picked)
         {
+            List<string> added;
+            return Pick(owner, legalTypes, preChecked, out picked, out added);
+        }
+
+        /// <summary>
+        /// 同上，额外返回「本次新加的类型」。调用方应把它们写进「合法零件类型」清单。
+        /// </summary>
+        public static bool Pick(IWin32Window owner, IList<string> legalTypes, ICollection<string> preChecked,
+                                out List<string> picked, out List<string> added)
+        {
             picked = new List<string>();
+            added = new List<string>();
 
             using (ScanCheckForm f = new ScanCheckForm(legalTypes, preChecked))
             {
@@ -81,6 +103,7 @@ namespace ConvenientToolbox.UI.Dialogs
                 if (r != DialogResult.OK) return false;
 
                 picked = f.SelectedTypes;
+                added = f.AddedTypes;
                 return true;
             }
         }
@@ -120,7 +143,7 @@ namespace ConvenientToolbox.UI.Dialogs
             Controls.Add(sub2);
 
             Label sub3 = new Label();
-            sub3.Text = "本次选择只影响这一次检查，不改动「合法零件类型」清单。";
+            sub3.Text = "勾选只影响这一次检查；在下面新加的类型会同时记进「合法零件类型」清单。";
             sub3.Font = Theme.Small;
             sub3.ForeColor = Theme.TextMuted;
             sub3.AutoSize = false;
@@ -129,11 +152,53 @@ namespace ConvenientToolbox.UI.Dialogs
             sub3.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(sub3);
 
+            // ---------- 新增类型行 ----------
+            // 【为什么放这里】用户看到清单里没有自己要的类型时，第一反应是"在这加"。
+            // 让他退出弹窗、去主界面「合法零件类型」里加完再回来，多三次点击；
+            // 而且他不知道该去哪加。所以直接把入口摆在清单上方。
+            // 代价要讲清楚：加进去的不只是"这次查"，它同时进了合法清单（见 sub3 的说明）。
+            Label lblAdd = new Label();
+            lblAdd.Text = "新增类型：";
+            lblAdd.Font = Theme.Body;
+            lblAdd.ForeColor = Theme.TextSecondary;
+            lblAdd.AutoSize = false;
+            lblAdd.Location = new Point(Pad, 118);
+            lblAdd.Size = new Size(70, 26);
+            lblAdd.TextAlign = ContentAlignment.MiddleLeft;
+            Controls.Add(lblAdd);
+
+            _txtNew = new TextBox();
+            _txtNew.Font = new Font("微软雅黑", 10F);
+            _txtNew.BorderStyle = BorderStyle.FixedSingle;
+            _txtNew.Location = new Point(Pad + 72, 118);
+            _txtNew.Size = new Size(ClientSize.Width - Pad * 2 - 72 - 8 - 64, 26);
+            _txtNew.MaxLength = 40;
+            // 回车＝点添加。不拦的话 AcceptButton（开始检查）会抢走这一下回车，
+            // 用户刚打完字就直接开跑了，加的类型根本没生效。
+            _txtNew.KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    e.Handled = true;
+                    AddType();
+                }
+            };
+            Controls.Add(_txtNew);
+
+            UiButton btnAdd = new UiButton();
+            btnAdd.Text = "添加";
+            btnAdd.Style = UiButtonStyle.Secondary;
+            btnAdd.Size = new Size(64, 28);
+            btnAdd.Location = new Point(ClientSize.Width - Pad - 64, 117);
+            btnAdd.Click += delegate { AddType(); };
+            Controls.Add(btnAdd);
+
             // ---------- 复选列表 ----------
             // 外层 Panel 只干一件事：给列表画一圈 1px 细边框。
             // CheckedListBox 自带的 FixedSingle 边框是 3D 凹陷的，和整体扁平风格不搭。
             Panel box = new Panel();
-            box.Location = new Point(Pad, 120);
+            box.Location = new Point(Pad, 152);
             box.Size = new Size(ClientSize.Width - Pad * 2, listHeight);
             box.BackColor = Theme.Border;
             box.Padding = new Padding(1);
@@ -175,7 +240,7 @@ namespace ConvenientToolbox.UI.Dialogs
             box.Controls.Add(_list);
             Controls.Add(box);
 
-            int bottom = 120 + listHeight;
+            int bottom = 152 + listHeight;
 
             // ---------- 全选 / 全不选 ----------
             UiButton btnAll = new UiButton();
@@ -239,6 +304,72 @@ namespace ConvenientToolbox.UI.Dialogs
             UpdateHint(CountChecked());
         }
 
+        /// <summary>
+        /// 把输入框里的类型加进清单，并默认勾上。
+        ///
+        /// 【三条校验，都是踩过的坑】
+        ///   1. 空名字：加进去是个空行，检查时匹配不到任何零件，纯属噪音；
+        ///   2. 竖线「|」：「合法零件类型」存盘格式是「类型名|1」，名字里带竖线会把文件读坏，
+        ///      下次启动整个清单都乱了；
+        ///   3. 重名：同一个类型出现两行，勾一行漏一行，用户会以为没生效。
+        /// </summary>
+        private void AddType()
+        {
+            if (_txtNew == null || _list == null) return;
+
+            string t = (_txtNew.Text ?? "").Trim();
+
+            if (t.Length == 0)
+            {
+                Say("先在左边输入一个类型名，例如「标准件」。", Theme.Warning);
+                _txtNew.Focus();
+                return;
+            }
+
+            if (t.IndexOf('|') >= 0)
+            {
+                Say("类型名里不能有竖线「|」，换个写法。", Theme.Danger);
+                _txtNew.Focus();
+                return;
+            }
+
+            // 已经有了：不重复添加，直接勾上并滚到那一行
+            for (int i = 0; i < _list.Items.Count; i++)
+            {
+                string cur = _list.Items[i] == null ? "" : _list.Items[i].ToString();
+                if (string.Equals(cur, t, StringComparison.OrdinalIgnoreCase))
+                {
+                    _list.SetItemChecked(i, true);
+                    _list.TopIndex = i;
+                    _txtNew.Text = "";
+
+                    UpdateHint(CountChecked());
+                    Say("「" + cur + "」已经在清单里了，已帮你勾上。", Theme.TextSecondary);
+                    return;
+                }
+            }
+
+            int idx = _list.Items.Add(t);
+            _list.SetItemChecked(idx, true);
+            _list.TopIndex = Math.Max(0, _list.Items.Count - 1);
+            _total = _list.Items.Count;
+
+            AddedTypes.Add(t);
+            _txtNew.Text = "";
+            _txtNew.Focus();
+
+            UpdateHint(CountChecked());
+            Say("已添加「" + t + "」。点「开始检查」后它会一起进入「合法零件类型」清单。", Theme.Success);
+        }
+
+        /// <summary>只改提示文字，不动勾选统计</summary>
+        private void Say(string text, Color color)
+        {
+            if (_hint == null) return;
+            _hint.ForeColor = color;
+            _hint.Text = text;
+        }
+
         private int CountChecked()
         {
             int n = 0;
@@ -289,6 +420,9 @@ namespace ConvenientToolbox.UI.Dialogs
                 return;
             }
 
+            // 只把"仍然被勾着"的新增类型交出去。
+            // 用户加了又取消勾选，意思就是"这次先不管它" —— 但类型本身还是要记进合法清单，
+            // 否则下次又会被当成异常。所以这里保留：只要还在清单里就落盘。
             SelectedTypes = picked;
             DialogResult = DialogResult.OK;
             Close();

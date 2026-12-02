@@ -46,6 +46,9 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
+    <!-- 解压更新包用（ZipFile 类）。这两个是 .NET Framework 自带的，不用装任何东西 -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <!-- 三个 Interop 引用：EmbedInteropTypes 必须为 False，否则编译报"无法嵌入互操作类型" -->
     <Reference Include="SolidWorks.Interop.sldworks">
       <HintPath>D:\SW2024\SolidWorks2024\SOLIDWORKS\api\redist\SolidWorks.Interop.sldworks.dll</HintPath>
@@ -96,9 +99,15 @@
     <Compile Include="UI\Dialogs\MessageForm.cs" />
     <Compile Include="UI\Dialogs\WhitelistForm.cs" />
     <Compile Include="UI\Dialogs\ScanCheckForm.cs" />
+    <Compile Include="UI\Dialogs\UpdateForm.cs" />
 
     <!-- 数据模型 -->
     <Compile Include="Models\PartTypeCatalog.cs" />
+
+    <!-- 自动更新内核：版本号 / 检查 GitHub / 下载替换（不含任何界面） -->
+    <Compile Include="Core\AppVersion.cs" />
+    <Compile Include="Core\UpdateChecker.cs" />
+    <Compile Include="Core\UpdateInstaller.cs" />
 
     <!-- 功能① 配置整理：界面 / 扫描 / 属性写入 / 白名单 / 文档信息 -->
     <Compile Include="Tabs\ConfigOrganizer\ConfigOrganizerFeature.cs" />
@@ -110,6 +119,10 @@
     <Compile Include="Tabs\ConfigOrganizer\ConfigGenerator.cs" />
     <Compile Include="Tabs\ConfigOrganizer\SwDocService.cs" />
     <Compile Include="Tabs\ConfigOrganizer\WhitelistStore.cs" />
+
+    <!-- 功能② 插件更新：界面（检查逻辑在 Core 里） -->
+    <Compile Include="Tabs\Updater\UpdaterFeature.cs" />
+    <Compile Include="Tabs\Updater\UpdaterPage.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- 工具栏图标：必须是内嵌资源，资源名 = 命名空间.文件名 -->

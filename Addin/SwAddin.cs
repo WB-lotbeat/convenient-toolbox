@@ -6,7 +6,9 @@ using SolidWorks.Interop.swpublished;
 using SolidWorks.Interop.swconst;
 using SolidWorksTools;
 using SolidWorksTools.File;
+using ConvenientToolbox.Core;
 using ConvenientToolbox.UI;
+using ConvenientToolbox.UI.Dialogs;
 
 namespace ConvenientToolbox.Addin
 {
@@ -15,7 +17,7 @@ namespace ConvenientToolbox.Addin
     ///
     /// 这个类干三件事：
     ///   1. 在 SolidWorks 里注册一个工具栏选项卡「convenient工具箱」；
-    ///   2. 选项卡里给每个功能放一个按钮（现在只有「配置整理」）；
+    ///   2. 选项卡里给每个功能放一个按钮（「配置整理」「插件更新」）；
     ///   3. 点按钮 → 打开工具箱窗口并直接切到对应功能页。
     ///
     /// ★ 新增功能时要改的地方只有两处（其余都是自动的）：
@@ -45,6 +47,19 @@ namespace ConvenientToolbox.Addin
 
         /// <summary>功能清单（从 FeatureRegistry 拿）</summary>
         private List<IToolboxFeature> _features;
+
+        /// <summary>
+        /// 后台线程 → 界面线程的"中转站"。
+        ///
+        /// 【它是什么】一个从不显示的空控件，唯一作用是提供一个"属于界面线程"的句柄。
+        /// 后台线程调它的 BeginInvoke，委托就会被排到 SolidWorks 界面线程的消息队列里执行。
+        ///
+        /// 【为什么必须有】更新检查要联网，绝不能放在界面线程（会把 SolidWorks 卡死 8 秒）。
+        /// 但弹窗又只能在界面线程创建。WinForm 不允许跨线程操作控件，
+        /// 这个空控件就是官方推荐的跨线程回投手段。
+        /// 【拿不到它会怎样】自动检查不弹窗，其它功能一切正常 —— 属于"降级但不报错"。
+        /// </summary>
+        private System.Windows.Forms.Control _uiMarshal;
 
         // 命令组 ID，只要不和其他插件重复就行
         private const int CMD_GROUP_ID = 71;
@@ -153,6 +168,11 @@ namespace ConvenientToolbox.Addin
 
                 AddCommandMgr();
 
+                // 界面先建好，再做这两件"可有可无"的事。
+                // 它们全部包在 try 里：更新功能坏了也绝不能影响插件正常加载。
+                InitUiMarshal();
+                StartAutoUpdateCheck();
+
                 return true;
             }
             catch (Exception ex)
@@ -169,6 +189,16 @@ namespace ConvenientToolbox.Addin
 
         public bool DisconnectFromSW()
         {
+            // 先扔掉"界面中转控件"：它只为自动更新提示服务，
+            // 留着会在窗口销毁后再收到 BeginInvoke，报"控件已释放"
+            System.Windows.Forms.Control marshal = _uiMarshal;
+            _uiMarshal = null;
+            if (marshal != null)
+            {
+                try { marshal.Dispose(); }
+                catch { }
+            }
+
             // 关窗口前先停掉动画定时器：窗口都销毁了还在跑定时器，卸载时容易出问题
             try { ConvenientToolbox.UI.Animator.Shutdown(); }
             catch { }
@@ -477,6 +507,138 @@ namespace ConvenientToolbox.Addin
         {
             OpenShell("config-organizer");
         }
+
+        /// <summary>工具栏按钮「插件更新」</summary>
+        public void CmdUpdater()
+        {
+            OpenShell("updater");
+        }
+
+        #endregion
+
+        #region 自动检查更新（启动时静默跑一次）
+
+        /// <summary>
+        /// 建那个"界面线程中转控件"。
+        /// 必须在 ConnectToSW 里调用 —— 那一刻我们就在 SolidWorks 的界面线程上，
+        /// 在这里 new 出来的控件才"属于"界面线程。
+        /// </summary>
+        private void InitUiMarshal()
+        {
+            try
+            {
+                if (_uiMarshal != null && !_uiMarshal.IsDisposed) return;
+
+                _uiMarshal = new System.Windows.Forms.Control();
+                IntPtr h = _uiMarshal.Handle;      // 读一次 Handle 就会真正创建句柄
+
+                if (h == IntPtr.Zero)
+                {
+                    AddinLog.Write("界面中转控件没拿到句柄，自动更新提示将无法弹出（其它功能不受影响）");
+                    _uiMarshal = null;
+                    return;
+                }
+
+                AddinLog.Detail("界面中转控件已建立，句柄=" + h.ToString());
+            }
+            catch (Exception ex)
+            {
+                AddinLog.Write("创建界面中转控件失败，自动更新提示将无法弹出：" + ex.Message);
+                _uiMarshal = null;
+            }
+        }
+
+        /// <summary>
+        /// 启动时静默检查一次更新。
+        ///
+        /// 【四条护栏，缺一不可】
+        ///   1. 开关关掉就**一个字节都不发**（不是发了不显示）；
+        ///   2. 后台线程执行 + 8 秒超时，SolidWorks 启动不会被网络拖住；
+        ///   3. 任何失败只写日志，不弹窗、不报错；
+        ///   4. 先等 8 秒再查 —— SolidWorks 刚启动时正忙着加载文档，
+        ///      这时候弹个窗会被用户当成"插件出问题了"。
+        /// </summary>
+        private void StartAutoUpdateCheck()
+        {
+            try
+            {
+                // 版本号一致性核对（AppVersion.Value 与 AssemblyInfo 是否一致），只写日志
+                AppVersion.CheckConsistency();
+
+                if (!UpdateChecker.AutoCheckEnabled)
+                {
+                    AddinLog.Detail("自动检查更新：设置里已关闭，跳过");
+                    return;
+                }
+
+                System.Threading.Thread t = new System.Threading.Thread(delegate ()
+                {
+                    try
+                    {
+                        System.Threading.Thread.Sleep(8000);
+
+                        string err;
+                        UpdateInfo info = UpdateChecker.Check(out err);
+
+                        if (info == null)
+                        {
+                            // 没网 / 被墙 / 接口挂了 —— 都属于正常情况，静默跳过
+                            AddinLog.Detail("自动检查更新未完成：" + err);
+                            return;
+                        }
+
+                        if (!info.HasUpdate) return;
+
+                        AddinLog.Write("发现新版本 " + info.Tag + "（本地 " + AppVersion.Value + "），准备提示用户");
+
+                        PostToUi(delegate
+                        {
+                            try
+                            {
+                                // owner 传 null：此刻插件窗口还没建，传不了 owner。
+                                // 弹窗自己会居中显示并置前。
+                                UpdateForm.ShowAndRun(null, info);
+                            }
+                            catch (Exception ex)
+                            {
+                                AddinLog.Write("弹出更新提示失败：" + ex.Message);
+                            }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        AddinLog.Write("自动检查更新异常：" + ex.GetType().Name + " - " + ex.Message);
+                    }
+                });
+
+                t.IsBackground = true;          // SolidWorks 退出时不用等它
+                t.Name = "ConvenientToolbox-AutoUpdate";
+                t.Start();
+            }
+            catch (Exception ex)
+            {
+                // 连线程都开不起来也不许影响插件
+                AddinLog.Write("启动自动检查更新失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>把动作投递回 SolidWorks 界面线程执行</summary>
+        private void PostToUi(System.Windows.Forms.MethodInvoker action)
+        {
+            try
+            {
+                if (_uiMarshal == null || _uiMarshal.IsDisposed || !_uiMarshal.IsHandleCreated) return;
+                _uiMarshal.BeginInvoke(action);
+            }
+            catch (Exception ex)
+            {
+                AddinLog.Write("投递界面动作失败：" + ex.Message);
+            }
+        }
+
+        #endregion
+
+        #region 打开工具箱窗口
 
         /// <summary>
         /// 打开（或前置）工具箱窗口，并切到指定功能页。

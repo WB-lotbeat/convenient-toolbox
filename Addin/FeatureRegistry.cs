@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ConvenientToolbox.Tabs.ConfigOrganizer;
+using ConvenientToolbox.Tabs.Updater;
 
 namespace ConvenientToolbox.Addin
 {
@@ -18,7 +19,10 @@ namespace ConvenientToolbox.Addin
             // ① 配置整理（当前已实现）
             list.Add(new ConfigOrganizerFeature());
 
-            // ② 以后的功能写在这里，例如：
+            // ② 插件更新：从 GitHub Release 读版本号，可一键更新
+            list.Add(new UpdaterFeature());
+
+            // ③ 以后的功能写在这里，例如：
             // list.Add(new BomExportFeature());
             // list.Add(new BatchRenameFeature());
 

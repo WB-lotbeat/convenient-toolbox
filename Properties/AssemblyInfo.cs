@@ -14,5 +14,6 @@ using System.Runtime.InteropServices;
 // 程序集默认对 COM 不可见，只有打了 [ComVisible(true)] 的类（SwAddin）才暴露给 SolidWorks
 [assembly: ComVisible(false)]
 
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+// 版本号必须和 Core\AppVersion.cs 里的 AppVersion.Value 一致
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
