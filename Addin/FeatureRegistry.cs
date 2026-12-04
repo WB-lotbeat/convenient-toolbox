@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ConvenientToolbox.Tabs.ConfigOrganizer;
+using ConvenientToolbox.Tabs.FileOrganizer;
 using ConvenientToolbox.Tabs.Updater;
 
 namespace ConvenientToolbox.Addin
@@ -22,7 +23,10 @@ namespace ConvenientToolbox.Addin
             // ② 插件更新：从 GitHub Release 读版本号，可一键更新
             list.Add(new UpdaterFeature());
 
-            // ③ 以后的功能写在这里，例如：
+            // ③ 文件整理：按装配层级和零件类型把文件整理到标准目录（当前为 M1：检查 + 计划 + 预览）
+            list.Add(new FileOrganizerFeature());
+
+            // ④ 以后的功能写在这里，例如：
             // list.Add(new BomExportFeature());
             // list.Add(new BatchRenameFeature());
 

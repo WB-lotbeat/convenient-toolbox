@@ -41,6 +41,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
+    <!--
+      删源时要用 Microsoft.VisualBasic.FileIO.FileSystem 把文件删到「回收站」。
+      这是 .NET Framework 自带的程序集（和 System 一样随框架安装），不是第三方库，
+      也不会被复制进输出目录。.NET 本身没有"删除到回收站"的 API，
+      自己 P/Invoke SHFileOperation 要摆弄双 null 结尾的字符串和 32/64 位对齐的结构体，
+      出错还只能拿到一个含糊的错误码 —— 不值得。
+    -->
+    <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System" />
     <Reference Include="System.Data" />
     <Reference Include="System.Drawing" />
@@ -101,6 +109,9 @@
     <Compile Include="UI\Dialogs\WhitelistForm.cs" />
     <Compile Include="UI\Dialogs\ScanCheckForm.cs" />
     <Compile Include="UI\Dialogs\UpdateForm.cs" />
+    <Compile Include="UI\Dialogs\FileCheckForm.cs" />
+    <Compile Include="UI\Dialogs\FilePartTypeForm.cs" />
+    <Compile Include="UI\Dialogs\FileOrgRunForm.cs" />
 
     <!-- 数据模型 -->
     <Compile Include="Models\PartTypeCatalog.cs" />
@@ -124,6 +135,24 @@
     <!-- 功能② 插件更新：界面（检查逻辑在 Core 里） -->
     <Compile Include="Tabs\Updater\UpdaterFeature.cs" />
     <Compile Include="Tabs\Updater\UpdaterPage.cs" />
+
+    <!-- 功能③ 文件整理：界面 / 扫描检查 / 计划 / 工程图匹配 / 数据结构 -->
+    <Compile Include="Tabs\FileOrganizer\FileOrganizerFeature.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrganizerPage.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgEntry.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgScanner.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgPlanner.cs" />
+    <Compile Include="Tabs\FileOrganizer\DrawingsResolver.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileCheck.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileCheckDocument.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileCheckState.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileCheckPartType.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgExternalizer.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgDocGuard.cs" />
+    <!-- 执行（M2/M3）：Pack and Go 复制 → 引用校验 → 删源 -->
+    <Compile Include="Tabs\FileOrganizer\FileOrgExecutor.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgVerifier.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgResolver.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- 工具栏图标：必须是内嵌资源，资源名 = 命名空间.文件名 -->

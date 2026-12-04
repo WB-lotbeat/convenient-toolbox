@@ -17,7 +17,7 @@ namespace ConvenientToolbox.Addin
     ///
     /// 这个类干三件事：
     ///   1. 在 SolidWorks 里注册一个工具栏选项卡「convenient工具箱」；
-    ///   2. 选项卡里给每个功能放一个按钮（「配置整理」「插件更新」）；
+    ///   2. 选项卡里给每个功能放一个按钮（「配置整理」「插件更新」「文件整理」）；
     ///   3. 点按钮 → 打开这个功能自己的独立窗口（每个功能一个窗口，互不影响）。
     ///
     /// ★ 新增功能时要改的地方只有两处（其余都是自动的）：
@@ -513,6 +513,12 @@ namespace ConvenientToolbox.Addin
         public void CmdUpdater()
         {
             OpenFeature("updater");
+        }
+
+        /// <summary>工具栏按钮「文件整理」→ 打开它自己的窗口</summary>
+        public void CmdFileOrganizer()
+        {
+            OpenFeature("file-organizer");
         }
 
         #endregion

@@ -30,7 +30,7 @@ namespace ConvenientToolbox.Core
         /// <summary>
         /// 当前版本。发版时改这里 + AssemblyInfo.cs，两处必须一样。
         /// </summary>
-        public const string Value = "1.1.0";
+        public const string Value = "1.2.0";
 
         /// <summary>解析后的版本对象；解析失败时为 null</summary>
         public static Version Current
