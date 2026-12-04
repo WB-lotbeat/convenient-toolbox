@@ -815,6 +815,11 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             catch { }
             if (!exists) return null;
 
+            // 子装配不打开：一个压缩的大家伙单独打开，等于把整棵子树再加载一遍，
+            // 慢且没有任何收益 —— 装配体进哪个文件夹由"在第几级"决定，不看【零件类型】。
+            // 它内部的零件本来就扫不到，检查项会提示用户自己解除压缩。
+            if (path.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase)) return null;
+
             // 用户已经自己打开了这个文件：直接用，不登记、不关闭
             try
             {
