@@ -28,7 +28,7 @@ namespace ConvenientToolbox.Tabs.Updater
         private Label _lblCurrent;
         private Label _lblLatest;
         private Label _lblState;
-        private TextBox _txtNotes;
+        private RichTextBox _txtNotes;
         private UiButton _btnCheck;
         private UiButton _btnUpdate;
         private UiButton _btnOpen;
@@ -277,15 +277,19 @@ namespace ConvenientToolbox.Tabs.Updater
             cap.TextAlign = ContentAlignment.MiddleLeft;
             t.Controls.Add(cap, 0, 0);
 
-            _txtNotes = new TextBox();
-            _txtNotes.Multiline = true;
+            // 【为什么用 RichTextBox】Release 正文是 markdown：## 是标题、** 是粗体。
+            // 用 TextBox 原样显示就是满屏井号和星号，用户只会以为程序坏了。
+            // 这里交给 MarkdownLite 渲染成真正的标题和粗体。
+            _txtNotes = new RichTextBox();
             _txtNotes.ReadOnly = true;
-            _txtNotes.ScrollBars = ScrollBars.Vertical;
+            _txtNotes.ScrollBars = RichTextBoxScrollBars.Vertical;
             _txtNotes.BorderStyle = BorderStyle.FixedSingle;
             _txtNotes.BackColor = Color.White;
             _txtNotes.ForeColor = Theme.TextSecondary;
-            _txtNotes.Font = new Font("微软雅黑", 9F);
+            _txtNotes.Font = Theme.Body;
             _txtNotes.Dock = DockStyle.Fill;
+            _txtNotes.DetectUrls = false;      // 正文里的路径别变成可点链接
+            _txtNotes.WordWrap = true;
             _txtNotes.Text = "（还没检查过。点上面的「检查更新」即可读取 GitHub 上最新一版的说明。）";
             t.Controls.Add(_txtNotes, 0, 1);
 
@@ -351,7 +355,7 @@ namespace ConvenientToolbox.Tabs.Updater
 
             if (!string.IsNullOrEmpty(info.Notes))
             {
-                _txtNotes.Text = CleanNotes(info.Notes);
+                MarkdownLite.Render(_txtNotes, CleanNotes(info.Notes));
             }
 
             _info = info;

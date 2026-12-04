@@ -97,6 +97,7 @@
     <Compile Include="UI\ShellBase.cs" />
     <Compile Include="UI\FeatureForm.cs" />
     <Compile Include="UI\Controls\UiButton.cs" />
+    <Compile Include="UI\Controls\MarkdownLite.cs" />
     <Compile Include="UI\Controls\UiCard.cs" />
     <Compile Include="UI\Controls\UiBadge.cs" />
     <Compile Include="UI\Controls\StatCard.cs" />
