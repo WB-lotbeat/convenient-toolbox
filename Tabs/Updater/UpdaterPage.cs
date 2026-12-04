@@ -30,7 +30,12 @@ namespace ConvenientToolbox.Tabs.Updater
         private Label _lblState;
         private TextBox _txtNotes;
         private UiButton _btnCheck;
+        private UiButton _btnUpdate;
         private UiButton _btnOpen;
+        private ToolTip _tip;
+
+        /// <summary>最近一次检查的结果。没检查过 / 检查失败时是 null。</summary>
+        private UpdateInfo _info;
         private CheckBox _chkAuto;
         private Label _status;
 
@@ -55,6 +60,9 @@ namespace ConvenientToolbox.Tabs.Updater
 
             try { _chkAuto.Checked = UpdateChecker.AutoCheckEnabled; }
             catch { _chkAuto.Checked = true; }
+
+            _tip = new ToolTip();
+            _tip.SetToolTip(_btnUpdate, "先点「检查更新」。查到比本地新的版本，这个按钮才会亮。");
 
             SetStatus("点「检查更新」可以立刻查一次；插件启动时也会自动查（可在下面关掉）。", false);
         }
@@ -193,19 +201,33 @@ namespace ConvenientToolbox.Tabs.Updater
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
             t.BackColor = Color.White;
-            t.ColumnCount = 3;
+            t.ColumnCount = 4;
             t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
+            // 【检查和执行分成两个按钮】以前"检查更新"查到新版会直接弹更新窗，
+            // 页面上就只剩一个按钮 —— 用户看不到"执行更新"在哪：
+            // 既不知道它会不会自己开始，也不知道刚才那次弹窗关掉后还能不能再开。
+            // 现在检查只负责查，查出新版才把「立即更新」点亮。
             _btnCheck = new UiButton();
             _btnCheck.Text = "检查更新";
-            _btnCheck.Style = UiButtonStyle.Primary;
+            _btnCheck.Style = UiButtonStyle.Secondary;
             _btnCheck.Dock = DockStyle.Fill;
             _btnCheck.Margin = new Padding(0, 0, 10, 0);
             _btnCheck.Click += delegate { CheckNow(); };
             t.Controls.Add(_btnCheck, 0, 0);
+
+            _btnUpdate = new UiButton();
+            _btnUpdate.Text = "立即更新";
+            _btnUpdate.Style = UiButtonStyle.Primary;
+            _btnUpdate.Dock = DockStyle.Fill;
+            _btnUpdate.Margin = new Padding(0, 0, 10, 0);
+            _btnUpdate.Enabled = false;          // 没查到新版之前不能点
+            _btnUpdate.Click += delegate { RunUpdate(); };
+            t.Controls.Add(_btnUpdate, 1, 0);
 
             _btnOpen = new UiButton();
             _btnOpen.Text = "打开发布页";
@@ -213,7 +235,7 @@ namespace ConvenientToolbox.Tabs.Updater
             _btnOpen.Dock = DockStyle.Fill;
             _btnOpen.Margin = new Padding(0, 0, 10, 0);
             _btnOpen.Click += delegate { OpenReleasesPage(); };
-            t.Controls.Add(_btnOpen, 1, 0);
+            t.Controls.Add(_btnOpen, 2, 0);
 
             _chkAuto = new CheckBox();
             _chkAuto.Text = "启动 SolidWorks 时自动检查更新（关掉后完全不联网）";
@@ -226,7 +248,7 @@ namespace ConvenientToolbox.Tabs.Updater
                 UpdateChecker.AutoCheckEnabled = _chkAuto.Checked;
                 SetStatus(_chkAuto.Checked ? "已开启：下次启动时会自动检查。" : "已关闭：启动时不会发任何网络请求。", false);
             };
-            t.Controls.Add(_chkAuto, 2, 0);
+            t.Controls.Add(_chkAuto, 3, 0);
 
             card.Controls.Add(t);
             return card;
@@ -329,26 +351,72 @@ namespace ConvenientToolbox.Tabs.Updater
 
             if (!string.IsNullOrEmpty(info.Notes))
             {
-                _txtNotes.Text = info.Notes.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
+                _txtNotes.Text = CleanNotes(info.Notes);
             }
+
+            _info = info;
 
             if (info.Parsed && AppVersion.IsNewer(info.Tag))
             {
                 _lblState.Text = "有新版本";
                 _lblState.ForeColor = Theme.Success;
-                SetStatus("发现新版本 " + info.VersionText + "（本地 " + AppVersion.Display + "）。", false);
 
-                // 直接弹更新窗：下载、保存文档、关闭 SW、启动替换脚本都在那个窗口里完成
-                UpdateForm.ShowAndRun(FindForm(), info, _host == null ? null : _host.SwApp);
+                // 只点亮按钮，不自动弹窗：让"检查"和"执行"分开，
+                // 用户点下去之前还有机会先看下面的更新说明。
+                _btnUpdate.Enabled = true;
+                _btnUpdate.Text = "立即更新到 " + info.VersionText;
+                _tip.SetToolTip(_btnUpdate, "从 " + AppVersion.Display + " 更新到 " + info.VersionText +
+                                            "。\r\n过程中会保存全部文档并关闭 SolidWorks，确认前会再说一遍。");
 
-                SetStatus("如果刚才关掉了更新窗口，可以随时再点「检查更新」。", false);
+                SetStatus("发现新版本 " + info.VersionText + "（本地 " + AppVersion.Display +
+                          "）。看完下面的说明，点右边的「立即更新」开始。", false);
             }
             else
             {
                 _lblState.Text = "已是最新";
                 _lblState.ForeColor = Theme.TextSecondary;
+
+                _btnUpdate.Enabled = false;
+                _btnUpdate.Text = "立即更新";
+                _tip.SetToolTip(_btnUpdate, "当前已经是最新版本，没有可更新的内容。");
+
                 SetStatus("已经是最新版本（本地 " + AppVersion.Display + "，GitHub 上 " + info.VersionText + "）。", false);
             }
+        }
+
+        /// <summary>
+        /// 把 GitHub release 正文里的 HTML 字符引用还原成正常字符。
+        ///
+        /// 【为什么要这一步】我在 Release 说明里用 `&amp;#8203;` 这种零宽空格把空行"撑"出来，
+        /// GitHub 网页上会渲染成空白，但 API 返回的是**原始 markdown** ——
+        /// 直接丢进 TextBox 就是满屏 `&amp;#8203;`，用户看到只会以为程序坏了。
+        /// </summary>
+        private static string CleanNotes(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+
+            string t = s
+                .Replace("&#8203;", "")      // 零宽空格
+                .Replace("&#8202;", "")      // 窄空格
+                .Replace("&nbsp;", " ")
+                .Replace("&#160;", " ")
+                .Replace("&lt;", "<")
+                .Replace("&gt;", ">")
+                .Replace("&quot;", "\"")
+                .Replace("&amp;", "&");      // 放最后：上面的实体本身可能被转义过
+
+            return t.Replace("\r\n", "\n").Replace("\n", "\r\n");
+        }
+
+        /// <summary>
+        /// 「立即更新」—— 打开更新窗（下载 → 确认 → 保存文档 → 关闭 SW → 替换）。
+        /// 只有查到比本地新的版本时按钮才是亮的，所以这里不用再判一次"有没有新版"。
+        /// </summary>
+        private void RunUpdate()
+        {
+            if (_info == null || !_info.HasUpdate) return;
+
+            UpdateForm.ShowAndRun(FindForm(), _info, _host == null ? null : _host.SwApp);
         }
 
         private void OpenReleasesPage()

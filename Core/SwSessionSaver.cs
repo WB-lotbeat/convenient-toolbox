@@ -18,8 +18,20 @@ namespace ConvenientToolbox.Core
         public int Saved;
 
         /// <summary>
-        /// **从未保存过**的文档（没有磁盘路径）。
-        /// 这类文档没法"保存"，只能"另存为"——关掉 SolidWorks 就真的没了。
+        /// **虚拟件**：数据存在所在装配体内部，本来就没有独立文件。
+        ///
+        /// 【为什么不把它们当成"从未保存"】虚拟件没有外部路径是用户主动选的方式
+        /// （插入 → 零部件 → 新零件，或"保存在内部"），不是漏了另存为。
+        /// 它的数据就在宿主装配体里，宿主保存时一起写盘 —— 拿"没有路径"当风险去拦更新，
+        /// 等于逼用户把每个虚拟件都另存成外部文件，而他根本不想那样。
+        ///
+        /// 这里只做记录：确认框里要说明"有 N 个虚拟件会随装配体一起保存"，让用户知道它们去哪了。
+        /// </summary>
+        public List<string> Virtual;
+
+        /// <summary>
+        /// **从未保存过**、且**不是虚拟件**的文档（没有磁盘路径）。
+        /// 这类才是真的关掉就没了：新建成零件但一次都没按过保存。
         /// 出现任意一个都必须中止更新，让人先自己另存。
         /// </summary>
         public List<string> NeverSaved;
@@ -32,6 +44,7 @@ namespace ConvenientToolbox.Core
 
         public SaveAllReport()
         {
+            Virtual = new List<string>();
             NeverSaved = new List<string>();
             Failed = new List<string>();
             StillDirty = new List<string>();
@@ -99,6 +112,13 @@ namespace ConvenientToolbox.Core
                 string title = TitleOf(d);
                 string path = PathOf(d);
 
+                // 虚拟件先判：它没有路径是正常的，不算"从未保存"
+                if (IsVirtualDoc(path, title))
+                {
+                    r.Virtual.Add(title);
+                    continue;
+                }
+
                 if (string.IsNullOrEmpty(path))
                 {
                     r.NeverSaved.Add(title);
@@ -122,6 +142,10 @@ namespace ConvenientToolbox.Core
             {
                 string title = TitleOf(d);
                 string path = PathOf(d);
+
+                // 【虚拟件不单独存】它的数据属于宿主装配体，宿主保存时会一起写进去。
+                // 单独对它调 Save3 没有意义（没有目标文件可写），某些版本还会弹"另存为"。
+                if (IsVirtualDoc(path, title)) continue;
 
                 if (string.IsNullOrEmpty(path))
                 {
@@ -162,9 +186,21 @@ namespace ConvenientToolbox.Core
                 if (IsDirty(d)) r.StillDirty.Add(title);
             }
 
+            // 回查虚拟件：宿主装配体存好之后，它们应该也是干净的了。
+            // 还是"已修改"就说明宿主没能保存（很少见，但不能当成功悄悄跳过去）。
+            foreach (IModelDoc2 d in Snapshot(app))
+            {
+                string title = TitleOf(d);
+
+                if (!IsVirtualDoc(PathOf(d), title)) continue;
+                if (!IsDirty(d)) continue;
+
+                r.StillDirty.Add(title + "（虚拟件，所在装配体没能保存）");
+            }
+
             UpdateChecker.Log("更新前保存：" + r.Total + " 个文档，写盘 " + r.Saved +
                               " 个，失败 " + r.Failed.Count + "，仍未保存 " + r.StillDirty.Count +
-                              "，从未保存 " + r.NeverSaved.Count);
+                              "，虚拟件 " + r.Virtual.Count + "，从未保存 " + r.NeverSaved.Count);
 
             return r;
         }
@@ -187,6 +223,25 @@ namespace ConvenientToolbox.Core
         {
             try { return d.GetPathName(); }
             catch { return ""; }
+        }
+
+        /// <summary>
+        /// 判断一个文档是不是"虚拟件"（数据存在装配体内部，没有独立文件）。
+        ///
+        /// 【为什么用"路径为空 + 标题里有 ^"这两条一起判】
+        /// SolidWorks 给虚拟文档的标题固定是「零件名^宿主装配体名」，
+        /// 而"新建了但一次都没保存"的文档标题里没有 ^ —— 光看路径为空分不开这两种，
+        /// 而它们该走完全相反的路（一个随宿主保存，一个必须拦下来让人另存为）。
+        ///
+        /// 不用 `IModelDoc2.IsVirtual` 是因为它在不同版本、不同文档类型上行为不一致，
+        /// 而标题这条规则十几年没变过。
+        /// </summary>
+        private static bool IsVirtualDoc(string path, string title)
+        {
+            if (!string.IsNullOrEmpty(path)) return false;
+            if (string.IsNullOrEmpty(title)) return false;
+
+            return title.IndexOf('^') > 0;
         }
 
         private static bool IsDirty(IModelDoc2 d)

@@ -261,6 +261,8 @@ namespace ConvenientToolbox.UI.Dialogs
                 if (pre.NeverSaved.Count > 10) sb.AppendLine("……");
                 sb.AppendLine();
                 sb.AppendLine("请先给它们「另存为」一个文件，再回来点「重试」。");
+                sb.AppendLine();
+                sb.AppendLine("（虚拟件不在此列：它们的数据存在装配体内部，会随装配体一起保存。）");
                 sb.AppendLine("（这次更新没有开始，SolidWorks 也没有被关掉。）");
 
                 AbortUpdate("有 " + pre.NeverSaved.Count + " 个文档从未保存，已停止更新。");
@@ -332,6 +334,13 @@ namespace ConvenientToolbox.UI.Dialogs
                 sb.AppendLine("1. 保存所有已打开的文件");
                 sb.AppendLine("   开着 " + pre.Total + " 个文档，其中 " + pre.Dirty + " 个有未保存的修改。");
                 sb.AppendLine("   只保存、不另存：路径和文件名都不会变。");
+
+                // 虚拟件要说清楚：用户看到"没有文件"会以为存不上，其实数据在装配体里
+                if (pre.Virtual.Count > 0)
+                {
+                    sb.AppendLine("   其中 " + pre.Virtual.Count + " 个是虚拟件，数据存在装配体内部，" +
+                                  "会随所在装配体一起保存，不会单独生成文件。");
+                }
             }
 
             sb.AppendLine("2. 关闭 SolidWorks 的全部进程");
