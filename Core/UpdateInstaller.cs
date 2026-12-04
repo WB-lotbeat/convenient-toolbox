@@ -389,18 +389,19 @@ namespace ConvenientToolbox.Core
             sb.AppendLine("echo ==========================================================");
             sb.AppendLine("echo.");
             sb.AppendLine("echo   [1/4] 正在关闭 SolidWorks");
-            sb.AppendLine("echo         插件那边已经保存好全部文档了，这里会自动结束 SolidWorks 进程。");
-            sb.AppendLine("echo         正常情况下几秒就完成，不需要你手动关窗口。");
+            sb.AppendLine("echo         插件那边已经确认过保存了，这里直接结束 SolidWorks 进程，不再保存任何文件。");
+            sb.AppendLine("echo         如果屏幕上弹出「是否保存」，不用管它 —— 几秒后会自动结束。");
             sb.AppendLine("echo.");
             sb.AppendLine("");
             // 先礼貌地等它自己退（插件调了 ExitApp）；等不到再强杀。
-            // 30 轮 x 2 秒 = 1 分钟：文档已经存好，退出本身不慢；超过 1 分钟基本就是被什么对话框卡住了。
+            // 6 轮 x 2 秒 = 12 秒：不保存任何文件，退出本身很快；
+            // 超过 12 秒基本就是被「是否保存」对话框挡住了，直接强杀（反正用户已经确认过不要保存）。
             sb.AppendLine("set /a WAITED=0");
             sb.AppendLine(":wait_sw");
             sb.AppendLine("\"%SystemRoot%\\System32\\tasklist.exe\" /fi \"imagename eq SLDWORKS.exe\" /nh 2>nul | \"%SystemRoot%\\System32\\findstr.exe\" /i \"SLDWORKS\" >nul");
             sb.AppendLine("if errorlevel 1 goto sw_gone");
             sb.AppendLine("set /a WAITED+=1");
-            sb.AppendLine("if %WAITED% GEQ 30 goto force_kill");
+            sb.AppendLine("if %WAITED% GEQ 6 goto force_kill");
             sb.AppendLine("\"%SystemRoot%\\System32\\ping.exe\" -n 3 127.0.0.1 >nul");
             sb.AppendLine("goto wait_sw");
             sb.AppendLine("");

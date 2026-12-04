@@ -105,8 +105,8 @@ namespace ConvenientToolbox.UI.Dialogs
             _lblHint = new Label();
             // 这句话必须在点按钮之前就看得见：它会保存文件、还会把 SolidWorks 关掉。
             // 用警告色而不是灰色 —— 灰字会被当成"免责声明"直接跳过。
-            _lblHint.Text = "确认后会先自动保存所有文件，再关闭 SolidWorks（全部进程），然后替换插件。\r\n" +
-                            "你的装配体内容不会被改动；更新完需要你自己重新打开 SolidWorks。";
+            _lblHint.Text = "程序不会保存任何文件 —— 更新前请先自己存好。\r\n" +
+                            "确认后会直接关闭 SolidWorks 的全部窗口和进程，再替换插件。";
             _lblHint.Font = Theme.Small;
             _lblHint.ForeColor = Theme.Warning;
             _lblHint.AutoSize = false;
@@ -198,8 +198,8 @@ namespace ConvenientToolbox.UI.Dialogs
                     return;
                 }
 
-                // 下载完就回到界面线程：接下来要弹确认框、要保存文档、要关 SW，
-                // 全是有副作用的动作，而且 COM 是单线程套间，Save3 必须在主线程上做
+                // 下载完就回到界面线程：接下来要弹确认框、要关 SW —— COM 是单线程套间，
+                // GetDocuments / ExitApp 都必须在主线程上做
                 Post(delegate { ReadyToApply(plan); });
             });
 
@@ -219,168 +219,120 @@ namespace ConvenientToolbox.UI.Dialogs
         }
 
         /// <summary>
-        /// 下载完成 → 检查有没有"存不了"的文档 → 问一次「准备好了吗」→ 保存 → 关闭 SolidWorks。
+        /// 下载完成 → 列出当前打开的文档 → 让用户自己确认"已经保存好了" → 启动替换脚本 → 关闭 SW。
         ///
-        /// 【为什么确认框放在这里，而不是点「立即更新」那一刻】
-        /// 点按钮时只是下载，还没有任何不可逆动作。真正的分界线是"开始保存并关闭 SW"。
-        /// 确认框贴着这条线，用户此刻清楚自己手上开着哪几个文件、下一步会付出什么代价。
+        /// 【为什么不再由程序保存】保存等于替用户做决定：他可能故意留着没保存的改动
+        /// （试试尺寸、临时改个结构，本来就想丢掉）；而一旦某个文件存不下去
+        /// （只读、PDM 没检出、被别的程序占着），整个更新就得中止，用户还看不懂为什么。
         ///
-        /// 【顺序为什么是"先保存、后启动脚本"】
-        /// 更新脚本一旦跑起来就会等 SolidWorks 退出，等不到就强杀。所以必须先把文档存干净，
-        /// 存不干净就**根本不启动它** —— 否则等于程序帮着把没存的东西杀掉。
-        /// 代价是：如果用户在 UAC 弹窗上点了"否"，文件已经被保存了，但更新没开始。
-        /// 这个代价可以接受（保存本身不会伤害任何人）。
+        /// 现在程序**一个文件都不存**：它只把"开着哪几个文档、哪几个还有未保存的修改"列出来，
+        /// 由用户自己核对、自己按确认。这个决定本来就该是他的 —— 他按了，就是他的承诺。
+        ///
+        /// 【顺序为什么是"先起脚本、再关 SW"】脚本一起来就在等 SLDWORKS.exe 消失，
+        /// 等不到（多半是被「是否保存」对话框挡住）就直接 taskkill 整个进程树。
+        /// 所以必须先让它就位，再关 SW，否则关完就没人替换文件了。
         /// </summary>
         private void ReadyToApply(UpdatePlan plan)
         {
             if (_updated || IsDisposed) return;
 
-            // ---- ① 体检：有"从未保存过"的文档就停下（关掉就真没了） ----
-            SaveAllReport pre;
+            // ---- ① 清点现场（只读：不改文档、不写磁盘、不弹窗） ----
+            SessionReport pre;
             try
             {
-                pre = SwSessionSaver.Inspect(_app);
+                pre = SwSessionCloser.Inspect(_app);
             }
             catch (Exception ex)
             {
-                AbortUpdate("读取 SolidWorks 里打开的文档失败：" + ex.Message + "\r\n更新没有开始。");
+                // 查不清就不吓唬用户：清单是给他核对用的，不是流程的必需品
+                UpdateChecker.Log("更新：清点已打开文档失败（照常继续）：" + ex.Message);
+                pre = new SessionReport();
+            }
+
+            // ---- ② 让用户自己确认 ----
+            if (!MessageForm.ShowChoice(Owner, "准备强制关闭 SolidWorks",
+                                        BuildConfirmText(pre, plan),
+                                        "我已保存，开始更新", "取消，我先去保存"))
+            {
+                AbortUpdate("已取消。SolidWorks 没有被动过，也没有保存或关闭任何东西。");
                 return;
             }
 
-            if (pre.NeverSaved.Count > 0)
-            {
-                StringBuilder sb = new StringBuilder();
-                sb.AppendLine("下面这些文档从来没保存到磁盘，更新时无法自动保存：");
-                sb.AppendLine();
-
-                for (int i = 0; i < pre.NeverSaved.Count && i < 10; i++)
-                {
-                    sb.AppendLine("· " + pre.NeverSaved[i]);
-                }
-
-                if (pre.NeverSaved.Count > 10) sb.AppendLine("……");
-                sb.AppendLine();
-                sb.AppendLine("请先给它们「另存为」一个文件，再回来点「重试」。");
-                sb.AppendLine();
-                sb.AppendLine("（虚拟件不在此列：它们的数据存在装配体内部，会随装配体一起保存。）");
-                sb.AppendLine("（这次更新没有开始，SolidWorks 也没有被关掉。）");
-
-                AbortUpdate("有 " + pre.NeverSaved.Count + " 个文档从未保存，已停止更新。");
-                MessageForm.ShowInfo(Owner, "先保存这些文档", sb.ToString());
-                return;
-            }
-
-            // ---- ② 问这一次 ----
-            if (!MessageForm.ShowChoice(Owner, "准备好了吗？",
-                                        BuildReadyText(pre, plan), "开始更新", "取消"))
-            {
-                AbortUpdate("已取消。SolidWorks 没有被动过，文件也没有被保存。");
-                return;
-            }
-
-            // ---- ③ 保存全部 ----
-            SetStatus("正在保存已打开的文档…", Theme.TextSecondary);
-
-            SaveAllReport saved;
-            try
-            {
-                saved = SwSessionSaver.SaveAll(_app, delegate (string text)
-                {
-                    SetStatus(text, Theme.TextSecondary);
-                    Application.DoEvents();     // 大装配体存盘要几秒，不刷界面看起来像卡死
-                });
-            }
-            catch (Exception ex)
-            {
-                AbortUpdate("保存文档时出错：" + ex.Message + "\r\n更新已停止，SolidWorks 没有被关闭。");
-                return;
-            }
-
-            if (saved.HasRisk)
-            {
-                AbortUpdate("有文档没能保存，更新已停止（SolidWorks 没有被关闭）。");
-                MessageForm.ShowInfo(Owner, "保存没有全部成功", BuildSaveFailText(saved));
-                return;
-            }
-
-            // ---- ④ 启动更新脚本（会弹 UAC，需要点「是」） ----
+            // ---- ③ 启动替换脚本（会弹 UAC，需要点「是」） ----
             string err;
             if (!UpdateInstaller.Launch(plan, out err))
             {
-                AbortUpdate(err + "\r\n\r\n文件已经保存好了，更新没有开始。");
+                AbortUpdate(err + "\r\n\r\n更新没有开始，SolidWorks 还开着。");
                 return;
             }
 
-            // ---- ⑤ 关掉 SolidWorks ----
-            ClosingSoon(plan, saved);
+            // ---- ④ 关掉 SolidWorks（不保存） ----
+            ClosingSoon(plan);
         }
 
-        /// <summary>确认框正文：把"会发生什么"逐条摆出来，而不是一句"确定吗"</summary>
-        private string BuildReadyText(SaveAllReport pre, UpdatePlan plan)
+        /// <summary>
+        /// 确认框正文：把"现在开着什么、哪几个还没保存"摆出来让用户核对。
+        /// 措辞上不写"程序将自动保存"——因为程序根本不保存，写了就是骗人。
+        /// </summary>
+        private string BuildConfirmText(SessionReport pre, UpdatePlan plan)
         {
             StringBuilder sb = new StringBuilder();
 
-            sb.AppendLine("即将从 " + AppVersion.Display + " 更新到 " + plan.VersionText + "。");
+            sb.AppendLine("从 " + AppVersion.Display + " 更新到 " + plan.VersionText + "。");
             sb.AppendLine();
-            sb.AppendLine("确认后，程序会按顺序自动做这几件事：");
+            sb.AppendLine("你的文件是否已经保存好了？");
+            sb.AppendLine("【程序不会保存任何文件】—— 确认后会直接强制关闭 SolidWorks 的全部窗口和进程。");
             sb.AppendLine();
 
             if (pre.Total == 0)
             {
-                sb.AppendLine("1. 保存文件 —— 现在没有打开的文档，跳过");
+                sb.AppendLine("当前没有打开的文档。");
             }
             else
             {
-                sb.AppendLine("1. 保存所有已打开的文件");
-                sb.AppendLine("   开着 " + pre.Total + " 个文档，其中 " + pre.Dirty + " 个有未保存的修改。");
-                sb.AppendLine("   只保存、不另存：路径和文件名都不会变。");
+                sb.AppendLine("当前打开 " + pre.Total + " 个文档：");
 
-                // 虚拟件要说清楚：用户看到"没有文件"会以为存不上，其实数据在装配体里
-                if (pre.Virtual.Count > 0)
+                int shown = 0;
+                foreach (SessionDoc d in pre.Docs)
                 {
-                    sb.AppendLine("   其中 " + pre.Virtual.Count + " 个是虚拟件，数据存在装配体内部，" +
-                                  "会随所在装配体一起保存，不会单独生成文件。");
+                    // 最多列 8 条：再多弹窗就比屏幕还高了，看得全比列得全重要
+                    if (shown >= 8)
+                    {
+                        sb.AppendLine("…… 其余 " + (pre.Total - shown) + " 个略");
+                        break;
+                    }
+
+                    string mark = "";
+                    if (d.NeverSaved) mark = "　← 从没保存过，关闭后就没了";
+                    else if (d.Dirty) mark = "　← 有未保存的修改";
+                    else if (d.Virtual) mark = "　（虚拟件，数据在装配体内部）";
+
+                    sb.AppendLine("· " + d.Title + mark);
+                    shown++;
+                }
+
+                sb.AppendLine();
+
+                if (pre.Dirty == 0 && pre.NeverSaved == 0)
+                {
+                    sb.AppendLine("这些文档都没有未保存的修改，可以放心继续。");
+                }
+                else
+                {
+                    if (pre.Dirty > 0) sb.AppendLine("有 " + pre.Dirty + " 个文档还有未保存的修改。");
+                    if (pre.NeverSaved > 0) sb.AppendLine("有 " + pre.NeverSaved + " 个文档从没保存到磁盘。");
+
+                    sb.AppendLine("确认后这些改动会被直接丢弃，关掉就找不回来。");
                 }
             }
 
-            sb.AppendLine("2. 关闭 SolidWorks 的全部进程");
-            sb.AppendLine("   不会弹「是否保存」，也不需要你手动关窗口。");
-            sb.AppendLine("3. 替换插件文件并重新注册");
-            sb.AppendLine("4. 更新完成后，需要你自己重新打开 SolidWorks");
             sb.AppendLine();
-            sb.AppendLine("确认现在开始吗？");
-
-            return sb.ToString();
-        }
-
-        /// <summary>保存失败时把"是哪几个、为什么"说清楚，别让用户对着"失败"两个字发呆</summary>
-        private string BuildSaveFailText(SaveAllReport r)
-        {
-            StringBuilder sb = new StringBuilder();
-
-            if (r.Failed.Count > 0)
-            {
-                sb.AppendLine("保存失败 " + r.Failed.Count + " 个：");
-                for (int i = 0; i < r.Failed.Count && i < 8; i++) sb.AppendLine("· " + r.Failed[i]);
-                sb.AppendLine();
-            }
-
-            if (r.StillDirty.Count > 0)
-            {
-                sb.AppendLine("保存后仍显示「已修改」的 " + r.StillDirty.Count + " 个：");
-                for (int i = 0; i < r.StillDirty.Count && i < 8; i++) sb.AppendLine("· " + r.StillDirty[i]);
-                sb.AppendLine();
-            }
-
-            if (r.NeverSaved.Count > 0)
-            {
-                sb.AppendLine("从未保存过的 " + r.NeverSaved.Count + " 个：");
-                for (int i = 0; i < r.NeverSaved.Count && i < 8; i++) sb.AppendLine("· " + r.NeverSaved[i]);
-                sb.AppendLine();
-            }
-
-            sb.Append("常见原因：文件是只读的、被别的程序占着、PDM 里没有检出。");
-            sb.Append("处理完再点「重试」，已经保存成功的不会重复写。");
+            sb.AppendLine("确认之后会：");
+            sb.AppendLine("1. 关闭 SolidWorks 的全部窗口和进程（不保存任何东西）");
+            sb.AppendLine("2. 替换插件文件并重新注册");
+            sb.AppendLine("3. 更新完需要你自己重新打开 SolidWorks");
+            sb.AppendLine();
+            sb.AppendLine("要现在开始吗？");
 
             return sb.ToString();
         }
@@ -414,7 +366,7 @@ namespace ConvenientToolbox.UI.Dialogs
         /// 【为什么用定时器延后 700ms】ExitApp() 会让窗口"啪"地消失。
         /// 先把"正在关闭"这句话画出来，用户才知道是程序在干活，不是崩了。
         /// </summary>
-        private void ClosingSoon(UpdatePlan plan, SaveAllReport saved)
+        private void ClosingSoon(UpdatePlan plan)
         {
             _updated = true;      // 从这一刻起"关窗"不再被拦：SW 要退出，窗口必须能跟着消失
             _busy = true;
@@ -423,10 +375,10 @@ namespace ConvenientToolbox.UI.Dialogs
             _btnLater.Visible = false;
             _bar.Value = 100;
 
-            _lblHint.Text = "正在关闭 SolidWorks（全部进程），请不要操作。";
+            _lblHint.Text = "正在关闭 SolidWorks（不保存任何文件），请不要操作。";
             _lblHint.ForeColor = Theme.Success;
 
-            SetStatus("已保存 " + saved.Saved + " 个文档。正在关闭 SolidWorks…\r\n" +
+            SetStatus("正在关闭 SolidWorks…\r\n" +
                       "关闭后更新程序会自动替换文件并重新注册，完成后再打开 SolidWorks 就是 v" +
                       plan.VersionText + " 了。",
                       Theme.Success);
@@ -441,8 +393,7 @@ namespace ConvenientToolbox.UI.Dialogs
 
                 try
                 {
-                    UpdateChecker.Log("更新：保存完成，开始关闭 SolidWorks");
-                    if (_app != null) _app.ExitApp();
+                    SwSessionCloser.CloseNow(_app);
                 }
                 catch (Exception ex)
                 {
