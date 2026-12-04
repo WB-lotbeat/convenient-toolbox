@@ -43,9 +43,9 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         public string Message { get; set; }
 
         /// <summary>
-        /// 修复动作的提示文字，例如「一键还原」。
+        /// 修复动作的提示文字，例如「在装配树上解除压缩」。
         /// 【它只是提示，不是开关】真正会动手的是检查结果弹窗底部那几个按钮
-        /// （还原轻化/压缩、保存虚拟/Toolbox 文件）。这里的作用是告诉用户
+        /// （填写零件类型、保存虚拟/Toolbox 文件）。这里的作用是告诉用户
         /// "这一条该去哪儿处理"，免得他看完一堆问题还是不知道下一步做什么。
         /// </summary>
         public string FixHint { get; set; }

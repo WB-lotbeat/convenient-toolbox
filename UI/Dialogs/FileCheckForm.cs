@@ -19,10 +19,7 @@ namespace ConvenientToolbox.UI.Dialogs
         Continue,
 
         /// <summary>先把虚拟件 / Toolbox 件存成外部文件（会写磁盘、会改装配体引用）</summary>
-        SaveExternal,
-
-        /// <summary>把轻化/压缩的组件逐层还原（只改文档状态，不写磁盘）</summary>
-        Resolve
+        SaveExternal
     }
 
     /// <summary>
@@ -42,8 +39,7 @@ namespace ConvenientToolbox.UI.Dialogs
     ///      现在说明列自动换行，并且标题下面按「级别 + 类别」列出条数
     ///      （例如"必处理 22 条：打开状态 22"），一眼知道问题属于哪一类、有没有异常。
     ///
-    /// 【底部五个按钮分别是什么】
-    ///   · 一键还原轻化/压缩 —— 逐层把组件还原成完全还原状态，只改文档状态、不写磁盘；
+    /// 【底部四个按钮分别是什么】
     ///   · 填写零件类型 —— 把"没填/填错类型"的零件列出来，就地写进自定义属性并保存
     ///     （这是用户要求加的：以前只能跳去「配置整理」补，来回两次重扫太麻烦）；
     ///   · 一键保存虚拟/Toolbox 文件 —— 把"没有外部文件、搬不走"的件落盘到父装配体目录，
@@ -74,7 +70,6 @@ namespace ConvenientToolbox.UI.Dialogs
         private Label _lblSummary;
         private Label _lblWarn;
         private DataGridView _grid;
-        private UiButton _btnResolve;
         private UiButton _btnSave;
         private UiButton _btnType;
 
@@ -301,8 +296,8 @@ namespace ConvenientToolbox.UI.Dialogs
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
 
             Label note = new Label();
-            // 【措辞要准】「一键还原轻化/压缩」只改内存状态、不写盘，不能笼统写成"按钮都会写磁盘"。
-            // 会写盘的只有两个：填写零件类型（改自定义属性）、一键保存虚拟/Toolbox 文件（生成外部文件改引用）。
+            // 【措辞要准】只点名真正会写盘的两个：填写零件类型（改自定义属性）、
+            // 一键保存虚拟/Toolbox 文件（生成外部文件、改引用）。
             note.Text = "必处理 = 不解决会搬坏文件 ｜ 提醒 = 可以先继续 ｜ 提示 = 仅告知　·　" +
                         "「填写零件类型」「一键保存虚拟/Toolbox 文件」会写磁盘，点了还会再确认一次。";
             note.Font = Theme.Small;
@@ -312,7 +307,7 @@ namespace ConvenientToolbox.UI.Dialogs
             note.AutoEllipsis = true;
             note.Margin = new Padding(0);
 
-            // 必处理项的提醒从按钮行挪到这里：按钮行要放五个按钮，再挤一格文字就只剩几十像素了
+            // 必处理项的提醒从按钮行挪到这里：按钮行要放四个按钮，再挤一格文字就只剩几十像素了
             _lblWarn = new Label();
             _lblWarn.Text = "";
             _lblWarn.Font = Theme.Small;
@@ -347,29 +342,15 @@ namespace ConvenientToolbox.UI.Dialogs
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
             t.BackColor = Color.White;
-            t.ColumnCount = 6;
+            t.ColumnCount = 5;
             t.RowCount = 1;
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 178));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 240));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
 
             if (_tip == null) _tip = new ToolTip();
-
-            // 还原轻化/压缩：只改文档状态，不碰磁盘，所以放在最左边
-            _btnResolve = new UiButton();
-            _btnResolve.Text = "一键还原轻化/压缩";
-            _btnResolve.Style = UiButtonStyle.Secondary;
-            _btnResolve.Anchor = AnchorStyles.None;
-            _btnResolve.Size = new Size(156, 40);
-            _btnResolve.Margin = new Padding(0, 0, 10, 0);
-            _btnResolve.Click += delegate
-            {
-                _action = FileCheckAction.Resolve;
-                Close();
-            };
 
             // 填零件类型：用户要求就地补，不再跳「配置整理」
             _btnType = new UiButton();
@@ -414,18 +395,17 @@ namespace ConvenientToolbox.UI.Dialogs
             btnClose.Click += delegate { Close(); };
 
             t.Controls.Add(new Panel(), 0, 0);
-            t.Controls.Add(_btnResolve, 1, 0);
-            t.Controls.Add(_btnType, 2, 0);
-            t.Controls.Add(_btnSave, 3, 0);
-            t.Controls.Add(btnGo, 4, 0);
-            t.Controls.Add(btnClose, 5, 0);
+            t.Controls.Add(_btnType, 1, 0);
+            t.Controls.Add(_btnSave, 2, 0);
+            t.Controls.Add(btnGo, 3, 0);
+            t.Controls.Add(btnClose, 4, 0);
 
             UpdateActionButtons();
             return t;
         }
 
         /// <summary>
-        /// 三个"修"按钮的可用状态 + 悬停说明。
+        /// 两个"修"按钮的可用状态 + 悬停说明。
         ///
         /// 【为什么要单独一个方法】补完零件类型后这份报告会就地刷新，
         /// "没填类型的件"可能从 12 变成 0 —— 按钮得跟着灰掉，不能还亮着等人点。
@@ -435,20 +415,9 @@ namespace ConvenientToolbox.UI.Dialogs
             if (_result == null || _tip == null) return;
 
             int savable = _result.CountOf("虚拟件") + _result.CountOf("Toolbox 件");
-            int lazy = _result.CountOf("轻化") + _result.CountOf("压缩");
             int typeCount = PendingTypeCount();
 
             _typeTotalCount = CountAllTypes();
-
-            if (_btnResolve != null)
-            {
-                _btnResolve.Enabled = lazy > 0;
-                _tip.SetToolTip(_btnResolve, lazy > 0
-                    ? "把 " + lazy + " 个轻化/压缩的组件逐层还原成完全还原状态。\r\n" +
-                      "只改内存里的文档状态，不写磁盘、不改文件。\r\n" +
-                      "还原后这些件的【零件类型】才读得出来，计划里不会掉进「未分类」。"
-                    : "没有轻化或压缩的组件，不需要还原。");
-            }
 
             if (_btnType != null)
             {
