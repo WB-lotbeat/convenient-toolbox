@@ -804,6 +804,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         ///   1. 用户本来就开着的文档，直接用，**后面绝不去关它**；
         ///   2. 我们自己打开的登记进 TempDocs，扫描结束统一 CloseDoc（见 Scan 末尾），
         ///      关完还要把前台还给原来那个文档；
+        ///   2b. 打开前先 `DocumentVisible(false, 类型)`，打开后立刻恢复 ——
+        ///      否则用户会看到零件窗口"闪一下"；
         ///   3. 打不开就算了，返回 null 让它走"模型未加载"，绝不为了读属性去改装配体。
         /// </summary>
         private static IModelDoc2 OpenAlone(string path, Context ctx)
@@ -838,15 +840,44 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             int errs = 0;
             int warns = 0;
+            int docType = DocTypeOf(path);
 
             IModelDoc2 doc = null;
+
+            // ---- 关键：这一次打开不许弹窗口 ----
+            // swOpenDocOptions_Silent 只"不弹对话框"，窗口照样会出现一瞬 ——
+            // 用户看到的就是"检查的时候有个零件窗口闪了一下"。
+            // DocumentVisible(false, 类型) 是"新文档加载时不显示"的开关，打开前先关掉它。
+            //
+            // 这是**全局开关**（按文档类型生效），必须在 finally 里恢复：
+            // 留着 false，用户之后自己打开零件就会是"看不见"的状态 ——
+            // 而且文档明确说了，用 false 打开的文件没法再用 IModelDoc2.Visible 显示回来。
+            bool hidden = false;
             try
             {
-                doc = ctx.App.OpenDoc6(path, DocTypeOf(path),
-                        (int)swOpenDocOptions_e.swOpenDocOptions_Silent,
-                        "", ref errs, ref warns) as IModelDoc2;
+                try
+                {
+                    ctx.App.DocumentVisible(false, docType);
+                    hidden = true;
+                }
+                catch { }
+
+                try
+                {
+                    doc = ctx.App.OpenDoc6(path, docType,
+                            (int)swOpenDocOptions_e.swOpenDocOptions_Silent,
+                            "", ref errs, ref warns) as IModelDoc2;
+                }
+                catch { doc = null; }
             }
-            catch { doc = null; }
+            finally
+            {
+                if (hidden)
+                {
+                    try { ctx.App.DocumentVisible(true, docType); }
+                    catch { }
+                }
+            }
 
             if (doc == null) return null;
 
