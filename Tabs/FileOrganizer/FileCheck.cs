@@ -86,10 +86,13 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         /// <summary>
         /// 扫描**之前**采到的组件抑制状态：实例路径 → swComponentSuppressionState_e 的值。
         ///
-        /// 【为什么必须提前采】PartScanner 在取不到模型时会把组件强制还原
+        /// 【为什么必须提前采】PartScanner 遇到轻化件取不到模型时仍会还原一次
         /// （SetSuppression2(FullyResolved)）。等扫描完再去看抑制状态，
         /// 答案可能已经不准了 —— 状态被我们自己改过。
         /// 所以状态必须在扫描之前抄一份，检查项查的是这份快照。
+        ///
+        /// 压缩件现在**不会被解开了**（那是改用户的装配体），所以压缩那一条查现场也准；
+        /// 快照仍然保留 —— 它记录的是"扫描前用户设定的真实状态"，比现场更可信。
         /// </summary>
         public Dictionary<string, int> SuppressionSnapshot { get; set; }
 

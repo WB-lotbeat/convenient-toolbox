@@ -60,12 +60,26 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
                     it.Target = r.Name;
                     it.FilePath = r.FilePath == null ? "" : r.FilePath;
 
-                    // 压缩件自己、尤其是它内部的零件可能整棵子树都没进扫描结果，
-                    // 计划会漏掉它们。文件本身照样能搬，问题是"压根没被看见"。
-                    it.Severity = FileCheckSeverity.Warn;
-                    it.Message = "这个组件被压缩了。文件本身一样能搬，但它（以及它内部的零件）可能没被扫描到，" +
-                                 "计划里会漏掉它们。想让它们一起参与整理，先在装配树上解除压缩，再重新检查一次。";
-                    it.FixHint = "在装配树上解除压缩";
+                    // 零件和子装配的后果完全不同，不能一句话打发：
+                    //   · 压缩的**零件** —— 文件在磁盘上，类型是"单独打开文件"读到的，
+                    //     计划里正常按类型归位，用户什么都不用做；
+                    //   · 压缩的**子装配** —— 内部零件压根没被展开，计划会漏掉它们。
+                    // 以前两种都报"计划里会漏掉它们"，对压缩零件来说是彻头彻尾的误报。
+                    if (r.IsAssembly)
+                    {
+                        it.Severity = FileCheckSeverity.Warn;
+                        it.Message = "这个子装配被压缩了，它内部的零件没有被展开，" +
+                                     "整理计划里会漏掉它们。插件不会替你解压 —— " +
+                                     "这些零件也要一起整理的话，先在装配树上解除压缩，再重新检查一次。";
+                        it.FixHint = "在装配树上解除压缩";
+                    }
+                    else
+                    {
+                        it.Severity = FileCheckSeverity.Info;
+                        it.Message = "这个零件被压缩了。文件本身照样能搬，【零件类型】是直接打开文件读到的，" +
+                                     "整理计划不受影响。插件不会替你解压，要不要解除由你决定。";
+                        it.FixHint = "";
+                    }
                     issues.Add(it);
                 }
             }

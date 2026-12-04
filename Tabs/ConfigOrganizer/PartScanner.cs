@@ -71,8 +71,14 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
     /// 所以递归之后再用 GetComponents(false) 做一次平铺补扫，按实例路径去重，
     /// 只要 SolidWorks 认为它在装配里，就一定会进清单。
     ///
-    /// 【轻化零件怎么办】轻化组件的模型没加载，GetModelDoc2() 返回空，就读不到属性。
-    /// 这时会先把它"还原"（SetSuppression2 到 FullyResolved）再读，保证不漏。
+    /// 【压缩零件怎么办 —— 绝对不许解压】压缩组件的模型没加载，读不到属性。
+    /// 以前这里会 SetSuppression2(FullyResolved) 把它解开再读，代价是**改了用户的装配体**：
+    /// 检查一遍总装，原本压缩的零件全被解压了，一保存就写回硬盘。
+    /// 现在压缩件一律不动，改成"单独打开这个文件读属性、读完关掉"：
+    /// 文件的属性照样读得到，而装配体里的压缩状态一个都没变。
+    ///
+    /// 【轻化零件】轻化组件的 GetModelDoc2() 通常直接拿得到（只是几何没加载），
+    /// 真拿不到时才会还原一次 —— 轻化只是内存加载状态，用户要的"别动压缩"不包括它。
     /// </summary>
     public static class PartScanner
     {
@@ -158,6 +164,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             ctx.Cancelled = isCancelled;
             ctx.Result = result;
             ctx.NoDrill = flatOnly;
+            ctx.App = app;
 
             Walk(top, 1, result.DocumentTitle, ctx);
 
@@ -168,6 +175,10 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             {
                 result.Supplemented = Supplement(asm, result.DocumentTitle, ctx);
             }
+
+            // 为读压缩件属性而单独打开的文件，在这里全部关掉。
+            // 不关的话用户会看到装配体旁边凭空多出几个零件窗口，而且它们还是"没保存"的状态。
+            CloseTempDocs(ctx);
 
             result.Success = true;
             if (result.Cancelled)
@@ -188,7 +199,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             if (ctx.Unloaded > 0)
             {
                 result.Message += "其中 " + ctx.Unloaded +
-                    " 个模型没能加载（轻化/压缩件还原失败），这些零件的属性读不到，建议先全部还原再重新扫描。";
+                    " 个模型没能加载，属性读不到（文件打不开或被占用）。" +
+                    "压缩件不会被插件解开，读不到时请自己解除压缩后重新扫描。";
             }
 
             result.MissingProperty = ctx.MissingProp;
@@ -279,7 +291,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             /// <summary>属性表读取失败的零部件数</summary>
             public int ReadFailed;
 
-            /// <summary>模型始终没加载起来的零件数（轻化/压缩还原失败的）</summary>
+            /// <summary>模型始终没加载起来的零件数（压缩件不解开、文件打不开的都算这里）</summary>
             public int Unloaded;
 
             /// <summary>
@@ -310,6 +322,23 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             /// 平铺列表里本来就已经有所有层级的组件，再下钻会重复添加。
             /// </summary>
             public bool NoDrill;
+
+            /// <summary>SolidWorks 实例：压缩件要单独打开文件读属性，得靠它</summary>
+            public ISldWorks App;
+
+            /// <summary>
+            /// 本次扫描为了读属性而"单独打开"的文件路径（压缩件走这条路）。
+            /// 扫描结束必须关掉，否则用户眼前会多出几个本来没开的窗口。
+            /// 只记我们自己打开的 —— 用户原本就开着的文档一个都不能关。
+            /// </summary>
+            public List<string> TempDocs = new List<string>();
+
+            /// <summary>
+            /// 开临时文档之前，前台是哪个文档（通常就是总装）。
+            /// 关掉临时文档后要把前台还回去 —— OpenDoc6 会把新文档顶到前面，
+            /// 关掉它之后如果前台变成空，后面"开始执行"就会以为用户切走了、直接拒绝执行。
+            /// </summary>
+            public string PrevActiveTitle = "";
         }
 
         /// <summary>递归下钻。depth=1 表示顶层组件。</summary>
@@ -520,7 +549,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             // ---- 读取【零件类型】属性 ----
             // 先把模型拿到手：判断"是不是装配体"也要用它，
             // 光看文件扩展名不够——虚拟件没有路径，压缩件的路径也可能读不到。
-            IModelDoc2 model = SafeGetModel(comp);
+            IModelDoc2 model = SafeGetModel(comp, path, ctx);
 
             rec.IsAssembly = IsAssemblyComponent(comp, path, model);
 
@@ -709,8 +738,17 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             return false;
         }
 
-        /// <summary>取组件对应的模型文档；轻化/压缩状态下会先还原一次</summary>
-        private static IModelDoc2 SafeGetModel(IComponent2 comp)
+        /// <summary>
+        /// 取组件对应的模型文档。
+        ///
+        /// 【压缩件绝不 SetSuppression2】用户报过：检查一遍总装，原本压着的零件全被解压了。
+        /// 那是这里"还原一下再读"造成的 —— 省事，但改了用户的装配体，一保存就写回硬盘。
+        /// 压缩件改走 OpenAlone：单独打开这个文件读属性，读完关掉，装配体状态一个字节都不动。
+        ///
+        /// 【轻化件仍然还原一次】只是内存里的加载状态，GetModelDoc2() 一般直接就拿得到；
+        /// 真拿不到才走还原这条老路（不会影响压缩件）。
+        /// </summary>
+        private static IModelDoc2 SafeGetModel(IComponent2 comp, string path, Context ctx)
         {
             IModelDoc2 model = null;
             try { model = comp.GetModelDoc2() as IModelDoc2; }
@@ -718,7 +756,10 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             if (model != null) return model;
 
-            // 还原组件再试一次（轻化 / 压缩状态）
+            // ---- 压缩件：一步都不许动装配体 ----
+            if (IsSuppressed(comp)) return OpenAlone(path, ctx);
+
+            // ---- 其他原因取不到（典型是轻化）：还原一次再取 ----
             // 注意：即使 SetSuppression2 抛异常，也要再试一次取模型 ——
             // 有些零件已经被别的操作还原了，这一取就能拿到。
             try
@@ -732,7 +773,123 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             try { model = comp.GetModelDoc2() as IModelDoc2; }
             catch { model = null; }
 
-            return model;
+            if (model != null) return model;
+
+            return OpenAlone(path, ctx);
+        }
+
+        /// <summary>组件是不是被压缩了（读不到就当作"不是"，免得本该还原的件读不到属性）</summary>
+        private static bool IsSuppressed(IComponent2 comp)
+        {
+            try
+            {
+                return comp.GetSuppression() == (int)swComponentSuppressionState_e.swComponentSuppressed;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 单独打开一份文件来读属性 —— 专给压缩件用。
+        ///
+        /// 【为什么不干脆跳过压缩件】跳过的话它的【零件类型】读不到，计划里会掉进「未分类」，
+        /// 用户还得手动去改一份本来就填好的属性。打开文件读一下，两个问题都省了。
+        ///
+        /// 【为什么不用 comp.SetSuppression2】那是解开压缩，等于改用户的装配体。
+        /// OpenDoc6 打开的是同一个磁盘文件，跟装配体里那个组件没有父子关系。
+        ///
+        /// 【三条纪律】
+        ///   1. 用户本来就开着的文档，直接用，**后面绝不去关它**；
+        ///   2. 我们自己打开的登记进 TempDocs，扫描结束统一 CloseDoc（见 Scan 末尾），
+        ///      关完还要把前台还给原来那个文档；
+        ///   3. 打不开就算了，返回 null 让它走"模型未加载"，绝不为了读属性去改装配体。
+        /// </summary>
+        private static IModelDoc2 OpenAlone(string path, Context ctx)
+        {
+            if (ctx == null || ctx.App == null || string.IsNullOrEmpty(path)) return null;
+
+            bool exists = false;
+            try { exists = System.IO.File.Exists(path); }
+            catch { }
+            if (!exists) return null;
+
+            // 用户已经自己打开了这个文件：直接用，不登记、不关闭
+            try
+            {
+                IModelDoc2 open = ctx.App.GetOpenDocumentByName(path) as IModelDoc2;
+                if (open != null) return open;
+            }
+            catch { }
+
+            // 记下前台是谁：OpenDoc6 会把新开的文档顶到前面，关掉之后得把前台还回去
+            try
+            {
+                IModelDoc2 prev = ctx.App.ActiveDoc as IModelDoc2;
+                if (prev != null) ctx.PrevActiveTitle = prev.GetTitle();
+            }
+            catch { }
+
+            int errs = 0;
+            int warns = 0;
+
+            IModelDoc2 doc = null;
+            try
+            {
+                doc = ctx.App.OpenDoc6(path, DocTypeOf(path),
+                        (int)swOpenDocOptions_e.swOpenDocOptions_Silent,
+                        "", ref errs, ref warns) as IModelDoc2;
+            }
+            catch { doc = null; }
+
+            if (doc == null) return null;
+
+            // 登记，扫描全部结束后统一关掉（见 Scan 里的 CloseTempDocs）。
+            // 不在遍历途中关：关一个文档会让装配体重建，很可能把后面还要用的组件指针弄失效 ——
+            // 这个项目在 COM 指针上已经吃过一次大亏。ConfigGenerator 也是"收尾统一关"。
+            ctx.TempDocs.Add(path);
+            return doc;
+        }
+
+        /// <summary>按扩展名判断文档类型（OpenDoc6 必须给对，给错直接失败）</summary>
+        private static int DocTypeOf(string path)
+        {
+            if (path == null) path = "";
+
+            if (path.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase))
+                return (int)swDocumentTypes_e.swDocASSEMBLY;
+
+            if (path.EndsWith(".SLDDRW", StringComparison.OrdinalIgnoreCase))
+                return (int)swDocumentTypes_e.swDocDRAWING;
+
+            return (int)swDocumentTypes_e.swDocPART;
+        }
+
+        /// <summary>关掉本次扫描为读属性而单独打开的文件（用户原本开着的不在清单里）</summary>
+        private static void CloseTempDocs(Context ctx)
+        {
+            if (ctx == null || ctx.App == null || ctx.TempDocs.Count == 0) return;
+
+            foreach (string path in ctx.TempDocs)
+            {
+                try { ctx.App.CloseDoc(path); }
+                catch { }
+            }
+
+            ctx.TempDocs.Clear();
+
+            // 把前台还给原来那个文档（一般是总装）。
+            // 不还的话，某些情况下 ActiveDoc 会变成 null，界面上看着"没打开任何文档"，
+            // 后续"生成计划 / 开始执行"都会因为找不到当前文档而拒绝干活。
+            if (!string.IsNullOrEmpty(ctx.PrevActiveTitle))
+            {
+                int err = 0;
+                try { ctx.App.ActivateDoc2(ctx.PrevActiveTitle, true, ref err); }
+                catch { }
+
+                ctx.PrevActiveTitle = "";
+            }
         }
 
         /// <summary>
@@ -741,6 +898,11 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         /// 【重要】只有"已经认定是装配体"的情况下才做强制还原。
         /// 对每个普通零件都去 SetSuppression2，会把整个装配体全部彻底还原，
         /// 既慢又会改动用户原本的轻化状态。
+        ///
+        /// 【压缩的子装配：一个都不许碰】以前这里也会 SetSuppression2，结果检查一遍总装，
+        /// 压缩的子装配连同整棵子树全被解开了。现在压缩件直接返回空，
+        /// 只留一条说明 —— 它的内部零件确实数不到，但用户点一下"解除压缩"就能重查，
+        /// 而解压这件事不能由插件替他做。
         /// </summary>
         private static object[] TryGetChildren(IComponent2 comp, PartRecord rec)
         {
@@ -751,6 +913,14 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             if (kids != null && kids.Length > 0) return kids;
 
             if (!rec.IsAssembly) return kids;   // 普通零件没有子件是正常的，不用还原
+
+            // 被压缩的子装配：不解压、不下钻。压缩状态是用户自己设的，
+            // 为了"多扫几个零件"就把它解开，代价太大（保存后写回硬盘，用户还不一定发现）。
+            if (IsSuppressed(comp))
+            {
+                AddNote(rec, "子装配被压缩，内部零件没有展开（插件不会替你解压）");
+                return kids;
+            }
 
             try
             {
