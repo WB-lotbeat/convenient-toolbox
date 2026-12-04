@@ -312,7 +312,8 @@ namespace ConvenientToolbox.Core
 
         /// <summary>
         /// 生成 .bat 并以管理员身份启动。
-        /// 成功返回 true，此时对话框要告诉用户：**现在去关掉 SolidWorks**。
+        /// 成功返回 true 后，调用方要立刻把 SolidWorks 关掉（ExitApp）——
+        /// 脚本会等进程消失再替换文件，等不到就强制结束。
         /// </summary>
         public static bool Launch(UpdatePlan plan, out string error)
         {
@@ -338,7 +339,7 @@ namespace ConvenientToolbox.Core
 
                 Process.Start(psi);
 
-                UpdateChecker.Log("已启动更新脚本，等待用户关闭 SolidWorks：" + cmdPath);
+                UpdateChecker.Log("已启动更新脚本，接下来自动关闭 SolidWorks：" + cmdPath);
                 return true;
             }
             catch (Win32Exception we)
@@ -361,8 +362,8 @@ namespace ConvenientToolbox.Core
         /// <summary>
         /// 拼出替换脚本。
         ///
-        /// 【为什么要这么长】它要在"用户关掉 SolidWorks"之后独立完成四件事：
-        ///   等进程退出 → 备份旧文件 → 覆盖新文件 → 重新注册；
+        /// 【为什么要这么长】它要在 SolidWorks 退出之后独立完成四件事：
+        ///   等进程退出（超时就强杀）→ 备份旧文件 → 覆盖新文件 → 重新注册；
         /// 任何一步失败都要能回滚，并把话说清楚（用户看不懂日志，只能看懂窗口里的字）。
         /// </summary>
         private static string BuildBatch(UpdatePlan plan)
@@ -387,19 +388,31 @@ namespace ConvenientToolbox.Core
             sb.AppendLine("echo    本地版本 " + AppVersion.Value + "  -^>  新版本 " + newVer);
             sb.AppendLine("echo ==========================================================");
             sb.AppendLine("echo.");
-            sb.AppendLine("echo   [1/4] 等待 SolidWorks 关闭");
-            sb.AppendLine("echo         请现在保存你的工作，然后关闭 SolidWorks（不是最小化）。");
-            sb.AppendLine("echo         检测到关闭后，本窗口会自动继续，不用再点任何键。");
+            sb.AppendLine("echo   [1/4] 正在关闭 SolidWorks");
+            sb.AppendLine("echo         插件那边已经保存好全部文档了，这里会自动结束 SolidWorks 进程。");
+            sb.AppendLine("echo         正常情况下几秒就完成，不需要你手动关窗口。");
             sb.AppendLine("echo.");
             sb.AppendLine("");
+            // 先礼貌地等它自己退（插件调了 ExitApp）；等不到再强杀。
+            // 30 轮 x 2 秒 = 1 分钟：文档已经存好，退出本身不慢；超过 1 分钟基本就是被什么对话框卡住了。
+            sb.AppendLine("set /a WAITED=0");
             sb.AppendLine(":wait_sw");
             sb.AppendLine("\"%SystemRoot%\\System32\\tasklist.exe\" /fi \"imagename eq SLDWORKS.exe\" /nh 2>nul | \"%SystemRoot%\\System32\\findstr.exe\" /i \"SLDWORKS\" >nul");
-            sb.AppendLine("if not errorlevel 1 (");
-            sb.AppendLine("    \"%SystemRoot%\\System32\\ping.exe\" -n 3 127.0.0.1 >nul");
-            sb.AppendLine("    goto wait_sw");
-            sb.AppendLine(")");
+            sb.AppendLine("if errorlevel 1 goto sw_gone");
+            sb.AppendLine("set /a WAITED+=1");
+            sb.AppendLine("if %WAITED% GEQ 30 goto force_kill");
+            sb.AppendLine("\"%SystemRoot%\\System32\\ping.exe\" -n 3 127.0.0.1 >nul");
+            sb.AppendLine("goto wait_sw");
             sb.AppendLine("");
-            sb.AppendLine("echo   [2/4] SolidWorks 已关闭，正在备份旧文件");
+            sb.AppendLine(":force_kill");
+            sb.AppendLine("echo         等待超时，正在强制结束 SolidWorks（连同子进程）…");
+            sb.AppendLine("\"%SystemRoot%\\System32\\taskkill.exe\" /f /t /im SLDWORKS.exe >nul 2>&1");
+            sb.AppendLine("\"%SystemRoot%\\System32\\ping.exe\" -n 4 127.0.0.1 >nul");
+            sb.AppendLine("");
+            sb.AppendLine(":sw_gone");
+            sb.AppendLine("echo         已关闭。");
+            sb.AppendLine("");
+            sb.AppendLine("echo   [2/4] 正在备份旧文件");
             sb.AppendLine("if not exist \"%BAK%\" mkdir \"%BAK%\" >nul 2>&1");
             sb.AppendLine("copy /y \"%TARGET%\\*.dll\" \"%BAK%\\\" >nul 2>&1");
             sb.AppendLine("echo         备份目录：%BAK%");

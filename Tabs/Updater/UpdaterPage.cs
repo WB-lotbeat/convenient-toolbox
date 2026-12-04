@@ -36,8 +36,13 @@ namespace ConvenientToolbox.Tabs.Updater
 
         private bool _busy;
 
+        /// <summary>宿主：更新前"保存全部文档、关闭 SolidWorks"都要通过它拿 ISldWorks</summary>
+        private readonly IToolboxHost _host;
+
         public UpdaterPage(IToolboxHost host)
         {
+            _host = host;
+
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Theme.AppBg;
             Font = Theme.Body;
@@ -333,8 +338,8 @@ namespace ConvenientToolbox.Tabs.Updater
                 _lblState.ForeColor = Theme.Success;
                 SetStatus("发现新版本 " + info.VersionText + "（本地 " + AppVersion.Display + "）。", false);
 
-                // 直接弹更新窗：下载、解压、启动替换脚本都在那个窗口里完成
-                UpdateForm.ShowAndRun(FindForm(), info);
+                // 直接弹更新窗：下载、保存文档、关闭 SW、启动替换脚本都在那个窗口里完成
+                UpdateForm.ShowAndRun(FindForm(), info, _host == null ? null : _host.SwApp);
 
                 SetStatus("如果刚才关掉了更新窗口，可以随时再点「检查更新」。", false);
             }

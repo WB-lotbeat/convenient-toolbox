@@ -604,7 +604,9 @@ namespace ConvenientToolbox.Addin
                             {
                                 // owner 传 null：此刻插件窗口还没建，传不了 owner。
                                 // 弹窗自己会居中显示并置前。
-                                UpdateForm.ShowAndRun(null, info);
+                                // _swApp 传进去：确认更新后要"保存全部文档 + 关闭 SolidWorks"，
+                                // 都靠这个实例；此刻 _host 可能还没建（第一次开功能页才建）
+                                UpdateForm.ShowAndRun(null, info, _swApp);
                             }
                             catch (Exception ex)
                             {
