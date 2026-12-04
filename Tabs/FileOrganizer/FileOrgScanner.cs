@@ -42,7 +42,9 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         public WhitelistStore Whitelist { get; set; }
 
         /// <summary>
-        /// 扫描**之前**采到的轻化/压缩快照（实例路径 → swComponentSuppressionState_e）。
+        /// 扫描**之前**采到的抑制状态快照（实例路径 → swComponentSuppressionState_e）。
+        /// 只有"压缩"检查项还在用它 —— 轻化不查了，但快照照旧采（成本可以忽略，
+        /// 也免得以后想查别的状态时又得动扫描流程）。
         /// 留着它是为了「补完类型后重跑检查」时还能用同一份快照 ——
         /// 那时件已经被我们还原过，现场再问一次只会得到"全都正常"。
         /// </summary>
@@ -440,7 +442,6 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
 
             List<string> parts = new List<string>();
             AppendCount(parts, r, "虚拟件");
-            AppendCount(parts, r, "轻化");
             AppendCount(parts, r, "压缩");
             AppendCount(parts, r, "文件缺失");
             AppendCount(parts, r, "只读");

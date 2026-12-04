@@ -23,14 +23,14 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
     /// 一条检查结果。
     ///
     /// 【为什么单独定义一个类，而不是直接写字符串】界面要按严重程度上色、
-    /// 要按类别统计（"虚拟件 3 个、轻化 27 个"）、以后还要支持"只修这一类"。
+    /// 要按类别统计（"虚拟件 3 个、压缩 2 个"）、以后还要支持"只修这一类"。
     /// 全揉成一句话，这些都没法做。
     /// </summary>
     public class FileCheckIssue
     {
         public FileCheckSeverity Severity { get; set; }
 
-        /// <summary>类别，例如「虚拟件」「轻化」「Toolbox 件」。界面统计按它分组</summary>
+        /// <summary>类别，例如「虚拟件」「压缩」「Toolbox 件」。界面统计按它分组</summary>
         public string Category { get; set; }
 
         /// <summary>对象名（组件名或文件名），方便用户去装配树里找</summary>
@@ -86,9 +86,9 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         /// <summary>
         /// 扫描**之前**采到的组件抑制状态：实例路径 → swComponentSuppressionState_e 的值。
         ///
-        /// 【为什么必须提前采】PartScanner 为了读到【零件类型】，会把轻化件强制还原
-        /// （SetSuppression2(FullyResolved)）。等扫描完再去看"哪些是轻化的"，
-        /// 答案永远是"一个都没有" —— 我们自己把它们还原了。
+        /// 【为什么必须提前采】PartScanner 在取不到模型时会把组件强制还原
+        /// （SetSuppression2(FullyResolved)）。等扫描完再去看抑制状态，
+        /// 答案可能已经不准了 —— 状态被我们自己改过。
         /// 所以状态必须在扫描之前抄一份，检查项查的是这份快照。
         /// </summary>
         public Dictionary<string, int> SuppressionSnapshot { get; set; }
@@ -137,7 +137,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
 
             list.Add(new FileCheckVirtual());        // 虚拟件：没有磁盘文件
             list.Add(new FileCheckMissing());        // 路径有、文件不在
-            list.Add(new FileCheckSuppression());    // 轻化 / 压缩
+            list.Add(new FileCheckSuppression());    // 压缩（轻化不查：不影响搬运）
             list.Add(new FileCheckToolbox());        // Toolbox 标准件
             list.Add(new FileCheckReadOnly());       // 只读
             list.Add(new FileCheckPartType());       // 零件类型未填 / 非法

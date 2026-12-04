@@ -7,30 +7,31 @@ using SolidWorks.Interop.swconst;
 namespace ConvenientToolbox.Tabs.FileOrganizer
 {
     /// <summary>
-    /// 检查项④：轻化 / 压缩的组件。
+    /// 检查项④：被压缩的组件。
     ///
-    /// 【为什么要单独查这个】状态本身**不阻碍移动**（轻化/压缩件的文件好好躺在磁盘上，
-    /// 路径和引用都没变，照样能搬）。它影响的是"我们看清楚装配体里到底有什么"：
-    ///   · 轻化件的模型没加载 → 属性读不到。但扫描器为读属性已经临时还原过它，
-    ///     所以实际上类型是读得到的，这条只做告知（Info）；
-    ///   · 压缩件在装配树里是"灰的"，有些遍历接口会直接跳过它和它的子件 →
-    ///     整棵子树可能根本没进扫描结果，计划会漏件。这条才需要处理（Warn）。
+    /// 【轻化已经不查了】轻化只是内存里的加载状态：文件在磁盘上的位置没变、装配体里存的
+    /// 引用也没变，照样能搬。扫描时也是先直接 GetModelDoc2()，拿得到就不去动它 ——
+    /// 所以【零件类型】读得到、计划完全正常。
+    /// 一条真实项目一次能报出 900 多条"轻化"，把"缺文件"这种要命的问题直接挤出屏幕，
+    /// 而用户对着它什么也做不了。这种提示不如不报。
+    ///
+    /// 【压缩为什么还要查】压缩件在装配树里是"灰的"，有些遍历接口会直接跳过它和它的子件，
+    /// 整棵子树可能压根没进扫描结果 —— 计划会漏件。这跟"能不能搬"无关，是"有没有被看见"。
     ///
     /// 【为什么查的是快照，不是现场】见 FileCheckContext.SuppressionSnapshot 的注释 ——
-    /// 扫描器为了读属性已经把轻化件还原了，现场查永远是 0。
+    /// 扫描过程中有些件会被还原，现场问已经不准了。
     /// </summary>
     public class FileCheckSuppression : IFileCheck
     {
         public string Name
         {
-            get { return "轻化/压缩"; }
+            get { return "压缩"; }
         }
 
         public void Run(FileCheckContext ctx, List<FileCheckIssue> issues)
         {
             if (ctx == null || ctx.Records == null) return;
 
-            int light = (int)swComponentSuppressionState_e.swComponentLightweight;
             int supp = (int)swComponentSuppressionState_e.swComponentSuppressed;
 
             try
@@ -51,33 +52,20 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
                         state = LiveState(r);
                     }
 
-                    if (state != light && state != supp) continue;
+                    // 轻化一律跳过：不影响搬运，也不影响读属性，报出来只是噪音
+                    if (state != supp) continue;
 
                     FileCheckIssue it = new FileCheckIssue();
-                    it.Category = state == light ? "轻化" : "压缩";
+                    it.Category = "压缩";
                     it.Target = r.Name;
                     it.FilePath = r.FilePath == null ? "" : r.FilePath;
 
-                    if (state == light)
-                    {
-                        // 轻化不影响搬运：文件好好躺在磁盘上，位置和引用都没变。
-                        // 扫描时 PartScanner 已经为了读属性把它临时还原过，所以类型读得到、计划也正常。
-                        // 这条只作告知，不需要用户做任何事 —— 所以是 Info 而不是 Warn，
-                        // 给一个"必须处理"的级别只会让人白白去找那个已经不存在的按钮。
-                        it.Severity = FileCheckSeverity.Info;
-                        it.Message = "这个组件是轻化状态。它不影响移动：文件在磁盘上的位置、装配体里存的引用都没变，" +
-                                     "扫描时也已经临时还原过它，【零件类型】读得到，计划里按正常零件处理。";
-                        it.FixHint = "无需处理";
-                    }
-                    else
-                    {
-                        // 压缩是另一回事：它自己、尤其是它内部的零件可能整棵子树都没进扫描结果，
-                        // 计划会漏掉它们。文件本身照样能搬，问题是"压根没被看见"。
-                        it.Severity = FileCheckSeverity.Warn;
-                        it.Message = "这个组件被压缩了。文件本身一样能搬，但它（以及它内部的零件）可能没被扫描到，" +
-                                     "计划里会漏掉它们。想让它们一起参与整理，先在装配树上解除压缩，再重新检查一次。";
-                        it.FixHint = "在装配树上解除压缩";
-                    }
+                    // 压缩件自己、尤其是它内部的零件可能整棵子树都没进扫描结果，
+                    // 计划会漏掉它们。文件本身照样能搬，问题是"压根没被看见"。
+                    it.Severity = FileCheckSeverity.Warn;
+                    it.Message = "这个组件被压缩了。文件本身一样能搬，但它（以及它内部的零件）可能没被扫描到，" +
+                                 "计划里会漏掉它们。想让它们一起参与整理，先在装配树上解除压缩，再重新检查一次。";
+                    it.FixHint = "在装配树上解除压缩";
                     issues.Add(it);
                 }
             }
