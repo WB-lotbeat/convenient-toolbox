@@ -73,27 +73,50 @@ if errorlevel 2 (
 
 echo.
 echo 正在关闭 SolidWorks...
-"%SystemRoot%\System32\taskkill.exe" /f /t /im SLDWORKS.exe >nul 2>&1
 
-rem 强杀是异步的：命令返回时进程往往还没退干净，立刻注销会撞上文件锁。
-rem 每 1 秒查一次，最多等 10 秒。
-set /a SW_WAIT=0
-:wait_sw_gone
-"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul
-if errorlevel 1 goto sw_is_gone
-set /a SW_WAIT+=1
-if %SW_WAIT% GEQ 10 goto sw_cannot_kill
-"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
-goto wait_sw_gone
+rem 【为什么不吞输出】上一版这里写的是 taskkill ... ^>nul 2^>^&1，
+rem 结果界面只剩"没能关闭"，Windows 到底说了什么全被丢进 nul 了，无从排查。
+rem 现在让它把话说完：成功会打印"成功: 已终止进程"，失败会打印"拒绝访问"之类的原文。
+"%SystemRoot%\System32\taskkill.exe" /f /t /im SLDWORKS.exe
 
-:sw_cannot_kill
+rem 先给它 3 秒自己退：大装配体关闭时要写盘，立刻去查会觉得它没动。
+call :wait_sw 3
+if "%SW_RUNNING%"=="0" goto sw_is_gone
+
+rem 【第二手：WMI】taskkill 被杀软拦掉、或提示"拒绝访问"时，
+rem WMI 的 terminate 走的是另一条调用路径，两个都试过才算试过。
+echo 还开着，换一种方式再试一次...
+"%SystemRoot%\System32\wbem\wmic.exe" process where "name='SLDWORKS.exe'" call terminate >nul 2>&1
+
+call :wait_sw 8
+if "%SW_RUNNING%"=="0" goto sw_is_gone
+
 echo.
-echo [失败] 10 秒内没能关闭 SolidWorks，已停止，没有改动注册表。
-echo        常见原因：没有管理员权限、被杀毒软件拦截、或 SolidWorks 正在弹窗等人点。
-echo        请手动关闭 SolidWorks 后再运行本文件。
+echo [失败] 自动关闭没能成功，Windows 拒绝了结束进程的请求。
+echo        常见原因：
+echo          1. 安全软件（360 / 火绒 / 公司 EDR）拦截了结束进程的操作
+echo          2. 组策略禁止了 taskkill / WMI 终止进程
+echo          3. SolidWorks 是以更高权限启动的，当前窗口的权限不够
+echo.
+echo 请手动关掉它，再回到这个窗口按任意键继续：
+echo        Ctrl+Shift+Esc 打开任务管理器 -^> 详细信息 -^> 找到 SLDWORKS.exe
+echo        右键 -^> 结束任务（有几个结束几个）
+echo.
+echo 不想继续的话，直接关掉本窗口即可 —— 什么都还没改。
 echo.
 pause
-exit /b 1
+
+rem 用户说他关掉了，再确认一次。他没关也没关系：注销会失败并给出原因，
+rem 但至少不会留下"以为卸载了其实没有"的假象。
+"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul
+if not errorlevel 1 (
+    echo.
+    echo [停止] SolidWorks 仍在运行。继续下去只会得到「拒绝访问」，
+    echo        所以到此为止，注册表一个字节都没动。
+    echo.
+    pause
+    exit /b 1
+)
 
 :sw_is_gone
 echo        已关闭。
@@ -135,3 +158,29 @@ echo    · 以后想恢复：重新运行「注册插件.bat」即可
 echo.
 pause
 endlocal
+exit /b 0
+
+rem ============================================================
+rem  子过程：等 SolidWorks 真的退出
+rem
+rem  %1 = 最多等几秒。每 1 秒查一次，提前消失就立刻返回。
+rem  必须放在文件最末尾，并且主流程用 exit /b 0 收尾 ——
+rem  否则执行到 pause 之后会直接掉进来，把整段再跑一遍。
+rem ============================================================
+:wait_sw
+set /a WAIT_N=0
+:wait_sw_loop
+"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul
+if errorlevel 1 goto wait_sw_ok
+set /a WAIT_N+=1
+if %WAIT_N% GEQ %1 goto wait_sw_fail
+"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
+goto wait_sw_loop
+
+:wait_sw_ok
+set "SW_RUNNING=0"
+exit /b 0
+
+:wait_sw_fail
+set "SW_RUNNING=1"
+exit /b 1

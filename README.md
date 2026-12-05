@@ -276,11 +276,20 @@ ConvenientToolbox\
 
 | 位置 | 写法 | 作用 |
 |---|---|---|
-| `Core\AppVersion.cs` 的 `AppVersion.Value` | `1.2.7` | 插件自己比较版本号用 |
-| `Properties\AssemblyInfo.cs` | `1.2.7.0` | 写进 DLL 文件属性 |
-| GitHub 的 tag | `v1.2.7` | Release 上的版本标签 |
+| `Core\AppVersion.cs` 的 `AppVersion.Value` | `1.2.8` | 插件自己比较版本号用 |
+| `Properties\AssemblyInfo.cs` | `1.2.8.0` | 写进 DLL 文件属性 |
+| GitHub 的 tag | `v1.2.8` | Release 上的版本标签 |
 
 三者必须对得上，否则自动更新会提示"更新包版本与发布版本不一致"。
+
+**v1.2.8 改了什么**
+
+- **关不掉 SolidWorks 时，先告诉你是谁拦的**：v1.2.7 把 `taskkill` 的输出全丢进了 `nul`，
+  界面上只剩一句"没能关闭"，无从排查。现在原样打印 Windows 的回应
+  （"成功: 已终止进程" / "拒绝访问" / "没有找到进程"）；
+- **两手都试**：`taskkill /f /t` 等 3 秒 → 不成再用 WMI 的 `process ... call terminate` 等 8 秒；
+- **还不行就交给你，不再直接退出**：说明常见原因（安全软件拦截 / 组策略 / 权限），
+  请你在任务管理器结束 SLDWORKS.exe 后按任意键继续；确认仍开着才停止，且注册表一个字节不动。
 
 **v1.2.7 改了什么**
 
