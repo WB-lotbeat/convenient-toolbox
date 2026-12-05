@@ -8,7 +8,7 @@ namespace ConvenientToolbox.UI.Controls
     /// <summary>按钮外观风格</summary>
     public enum UiButtonStyle
     {
-        /// <summary>主按钮：蓝底白字，一个界面只放一个（最重要的动作）</summary>
+        /// <summary>主按钮：黄底深字，一个界面只放一个（最重要的动作）</summary>
         Primary,
         /// <summary>次按钮：白底灰边</summary>
         Secondary,
@@ -182,7 +182,8 @@ namespace ConvenientToolbox.UI.Controls
             {
                 case UiButtonStyle.Primary:
                     back = Theme.Lerp(Theme.Primary, Theme.PrimaryHover, h);
-                    fore = Color.White;
+                    // 【必须是深色字】黄底白字的对比度只有 1.7:1，正文级的字会糊成一片
+                    fore = Theme.OnPrimary;
                     border = Color.Empty;
                     colored = true;
                     break;
@@ -196,13 +197,14 @@ namespace ConvenientToolbox.UI.Controls
 
                 case UiButtonStyle.Ghost:
                     back = Theme.Lerp(surface, Theme.HoverSoft, h);
-                    fore = Theme.Lerp(Theme.TextSecondary, Theme.Primary, h);
+                    // 悬停时文字转深而不是转黄：黄字在浅底上读不清
+                    fore = Theme.Lerp(Theme.TextSecondary, Theme.Text, h);
                     border = Color.Empty;
                     break;
 
                 default: // Secondary
                     back = Theme.Lerp(Color.White, Theme.HoverSoft, h);
-                    fore = Theme.Lerp(Theme.Text, Theme.Primary, h);
+                    fore = Theme.Text;      // 文字不跟着变黄，靠边框和底色给反馈
                     border = Theme.Lerp(Theme.Border, Theme.Tint(Theme.Primary, 0.55f), h);
                     break;
             }

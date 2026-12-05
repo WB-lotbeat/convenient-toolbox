@@ -15,10 +15,15 @@ namespace ConvenientToolbox.UI
     public static class Theme
     {
         // ---------------- 品牌色 ----------------
-        public static readonly Color Primary      = Color.FromArgb(47, 111, 237);   // 主色：按钮、选中态
-        public static readonly Color PrimaryHover = Color.FromArgb(36, 94, 210);    // 主色悬停
-        public static readonly Color PrimarySoft  = Color.FromArgb(232, 240, 254);  // 主色淡背景
-        public static readonly Color PrimaryDeep  = Color.FromArgb(28, 74, 168);
+        // 【为什么从蓝改成警示黄】工业设备操作面板的标准配色：黄块 + 深字。
+        // 黄底上的文字必须用 OnPrimary（近黑），黄底白字的对比度只有 1.7:1，根本看不清。
+        // 纯黄只代表「可操作 / 品牌」；需要用户处理的数字仍用 Warning（偏橙），
+        // 两者色相拉开 15 度，同屏出现时不会混成一片黄。
+        public static readonly Color Primary      = Color.FromArgb(245, 179, 1);    // 主色：按钮、选中态
+        public static readonly Color PrimaryHover = Color.FromArgb(217, 154, 0);    // 主色悬停
+        public static readonly Color PrimarySoft  = Color.FromArgb(255, 247, 214);  // 主色淡背景
+        public static readonly Color PrimaryDeep  = Color.FromArgb(166, 116, 0);    // 深黄：浅底上当黄字用
+        public static readonly Color OnPrimary    = Color.FromArgb(23, 26, 31);     // 黄底上的文字
 
         // ---------------- 表面色 ----------------
         public static readonly Color AppBg        = Color.FromArgb(244, 246, 250);  // 窗口底色
@@ -37,7 +42,20 @@ namespace ConvenientToolbox.UI
         public static readonly Color SidebarTextOn    = Color.White;
         public static readonly Color SidebarDivider   = Color.FromArgb(38, 47, 66);
 
-        // ---------------- 窗口顶栏渐变（上浅下深，模拟顶部光源）----------------
+        // ---------------- 窗口顶栏（浅色一体化）----------------
+        // 原来是深色渐变 + 颗粒，和内容区像两块拼起来的东西。
+        // 现在顶栏和内容同属浅色系，只靠一条 1px 分隔线划开，窗口读起来是一整块。
+        public static readonly Color HeaderBg         = Color.FromArgb(250, 251, 253);
+        public static readonly Color HeaderHover      = Color.FromArgb(234, 238, 244);
+        public static readonly Color HeaderDivider    = Color.FromArgb(226, 232, 240);
+        public static readonly Color HeaderText       = Color.FromArgb(27, 35, 51);
+        public static readonly Color HeaderSub        = Color.FromArgb(107, 118, 136);
+
+        // 窗口外轮廓：浅色顶栏之后，窗口和 SolidWorks 的浅灰界面几乎同色，
+        // 必须有一条稍深的线把窗口边界"框"出来，否则像浮在桌面上的一块白纸。
+        public static readonly Color WindowBorder     = Color.FromArgb(209, 217, 228);
+
+        // 旧深色顶栏的渐变，保留给还没迁过来的地方用（当前已无引用）
         public static readonly Color ChromeTop        = Color.FromArgb(31, 39, 56);
         public static readonly Color ChromeBottom     = Color.FromArgb(23, 29, 43);
 
@@ -59,6 +77,14 @@ namespace ConvenientToolbox.UI
         // 统一使用「微软雅黑」，中文界面最接近现代 App 的字形。
         public static readonly Font H1         = new Font("微软雅黑", 15F, FontStyle.Bold);
         public static readonly Font H2         = new Font("微软雅黑", 11F, FontStyle.Bold);
+
+        // 弹窗标题：比页面 H1 小一号。
+        // 【为什么要单独一档】以前弹窗标题有的用 H1(15)、有的用 H2(11)，
+        // 同一个程序里"标题"两种大小，看起来像两个团队做的。
+        public static readonly Font DialogTitle = new Font("微软雅黑", 13F, FontStyle.Bold);
+
+        // 小节标签（"这次会做什么"这类分组标题）：比正文小、比说明重，靠字重拉层级而不是靠放大
+        public static readonly Font Caption     = new Font("微软雅黑", 8.25F, FontStyle.Bold);
         public static readonly Font Body       = new Font("微软雅黑", 9F);
         public static readonly Font BodyBold   = new Font("微软雅黑", 9F, FontStyle.Bold);
         public static readonly Font Small      = new Font("微软雅黑", 8.25F);

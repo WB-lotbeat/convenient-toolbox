@@ -89,6 +89,7 @@
     <Compile Include="Addin\IToolboxHost.cs" />
     <Compile Include="Addin\IToolboxFeature.cs" />
     <Compile Include="Addin\FeatureRegistry.cs" />
+    <Compile Include="Addin\IconFactory.cs" />
 
     <!-- 通用外观层：配色、动画、纹理、自绘控件、主窗口、弹窗 -->
     <Compile Include="UI\Theme.cs" />
@@ -106,6 +107,8 @@
     <Compile Include="UI\Controls\UiProgressBar.cs" />
     <Compile Include="UI\Controls\HeroPanel.cs" />
     <Compile Include="UI\Controls\UiDialogForm.cs" />
+    <Compile Include="UI\Controls\DialogLayout.cs" />
+    <Compile Include="UI\Controls\PageLayout.cs" />
     <Compile Include="UI\Dialogs\MessageForm.cs" />
     <Compile Include="UI\Dialogs\WhitelistForm.cs" />
     <Compile Include="UI\Dialogs\ScanCheckForm.cs" />

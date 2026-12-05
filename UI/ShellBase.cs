@@ -27,7 +27,7 @@ namespace ConvenientToolbox.UI
     /// </summary>
     public class ShellBase : Form
     {
-        private const int TitleH = 48;
+        private const int TitleH = 40;      // 【浅色一体化】40 比原来的 48 矮一档：顶栏不再是深色重块，不需要那么厚的分量
 
         /// <summary>窗口圆角半径。越大越圆，18 接近 Windows 11 的观感</summary>
         private const int CornerRadius = 18;
@@ -81,7 +81,7 @@ namespace ConvenientToolbox.UI
             _titleBar.IsTitleBar = true;
             _titleBar.Dock = DockStyle.Top;
             _titleBar.Height = TitleH;
-            _titleBar.BackColor = Theme.SidebarBg;
+            _titleBar.BackColor = Theme.HeaderBg;
 
             // ★ 顺序很重要：先加 Fill，再加 Top。
             //   反过来加会导致标题栏被内容区盖住。
@@ -93,7 +93,7 @@ namespace ConvenientToolbox.UI
         {
             _lblBrand = new Label();
             _lblBrand.Text = "convenient工具箱";
-            _lblBrand.ForeColor = Color.White;
+            _lblBrand.ForeColor = Theme.HeaderText;
             _lblBrand.Font = Theme.H2;
             _lblBrand.AutoSize = false;
             _lblBrand.TextAlign = ContentAlignment.MiddleLeft;
@@ -104,8 +104,8 @@ namespace ConvenientToolbox.UI
 
             _lblFeature = new Label();
             _lblFeature.Text = "";
-            _lblFeature.ForeColor = Theme.SidebarText;
-            _lblFeature.Font = Theme.Body;
+            _lblFeature.ForeColor = Theme.HeaderSub;
+            _lblFeature.Font = Theme.BodyBold;
             _lblFeature.AutoSize = false;
             _lblFeature.TextAlign = ContentAlignment.MiddleLeft;
             _lblFeature.Location = new Point(188, 1);
@@ -147,8 +147,9 @@ namespace ConvenientToolbox.UI
 
             _lblFeature.Text = string.IsNullOrEmpty(featureName) ? "" : "· " + featureName;
 
-            // 强调色在深色顶栏上会偏暗，往白色方向提亮 45% 才看得清
-            _lblFeature.ForeColor = Theme.Tint(accent, 0.45f);
+            // 【浅色顶栏】深色字直接放上去就够清楚，不再需要往白色提亮。
+            // 功能之间的区分靠文字本身（每个窗口标题不同），颜色留给左边的品牌块。
+            _lblFeature.ForeColor = Theme.HeaderSub;
 
             // 窗口标题也带上功能名，任务栏里能区分
             Text = "convenient工具箱" + (string.IsNullOrEmpty(featureName) ? "" : " · " + featureName);
@@ -250,8 +251,12 @@ namespace ConvenientToolbox.UI
             // 直角就被"磨圆"了，看起来才像 App，而不是一个方盒子。
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
+            // 1px 的线必须落在像素中心，否则抗锯齿会把它摊成两行 50% 灰 ——
+            // 远看就是"边框发虚、圆角处断了一截"。
+            e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+
             using (GraphicsPath path = RoundRect(new Rectangle(0, 0, Width - 1, Height - 1), CornerRadius))
-            using (Pen p = new Pen(Color.FromArgb(203, 212, 225), 1f))
+            using (Pen p = new Pen(Theme.WindowBorder, 1f))
             {
                 e.Graphics.DrawPath(p, path);
             }
@@ -428,21 +433,12 @@ namespace ConvenientToolbox.UI
             Rectangle r = ClientRectangle;
             if (r.Width <= 0 || r.Height <= 0) return;
 
-            if (IsTitleBar)
+            // 【浅色一体化】顶栏和内容区同属浅色，靠下面那条 1px 线区分就够了。
+            // 浅色上不再画颗粒 —— 噪点在浅底上会显脏，像蒙了一层灰。
+            using (SolidBrush b = new SolidBrush(Theme.HeaderBg))
             {
-                // 上浅下深：模拟光从窗口顶部照下来
-                Texture.FillGradient(g, r, 0, Theme.ChromeTop, Theme.ChromeBottom);
+                g.FillRectangle(b, r);
             }
-            else
-            {
-                using (SolidBrush b = new SolidBrush(Theme.SidebarBg))
-                {
-                    g.FillRectangle(b, r);
-                }
-            }
-
-            // 细颗粒：几乎看不见，但去掉就"塑料"
-            Texture.DrawNoise(g, r);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -454,7 +450,7 @@ namespace ConvenientToolbox.UI
             if (IsTitleBar)
             {
                 // 底部 1px 分隔线，把顶栏和内容区分开（比整块换色干净）
-                using (Pen p = new Pen(Theme.SidebarDivider))
+                using (Pen p = new Pen(Theme.HeaderDivider))
                 {
                     g.DrawLine(p, 0, r.Height - 1, r.Width, r.Height - 1);
                 }
@@ -481,7 +477,7 @@ namespace ConvenientToolbox.UI
 
                 Texture.DrawTopHighlight(g, box, 8, 110);
 
-                using (Pen p = new Pen(Color.FromArgb(90, 255, 255, 255)))
+                using (Pen p = new Pen(Color.FromArgb(40, 23, 26, 31)))
                 {
                     g.DrawPath(p, path);
                 }
@@ -491,8 +487,9 @@ namespace ConvenientToolbox.UI
             int w1 = box.Width - 14;
             int y = box.Y + 8;
 
-            using (Pen bar = new Pen(Color.FromArgb(235, 255, 255, 255), 2f))
-            using (Pen bar2 = new Pen(Color.FromArgb(180, 255, 255, 255), 2f))
+            // 三条杠改成深色：黄底上的白杠对比度太低，远看像三个空洞
+            using (Pen bar = new Pen(Color.FromArgb(235, 23, 26, 31), 2f))
+            using (Pen bar2 = new Pen(Color.FromArgb(170, 23, 26, 31), 2f))
             {
                 bar.StartCap = LineCap.Round;
                 bar.EndCap = LineCap.Round;
@@ -531,7 +528,7 @@ namespace ConvenientToolbox.UI
                    | ControlStyles.OptimizedDoubleBuffer
                    | ControlStyles.ResizeRedraw, true);
             Cursor = Cursors.Hand;
-            BackColor = Theme.SidebarBg;
+            BackColor = Theme.HeaderBg;
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -558,15 +555,18 @@ namespace ConvenientToolbox.UI
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // 底：和顶栏同一套渐变，避免出现"一块补丁"
-            Texture.FillGradient(g, ClientRectangle, 0, Theme.ChromeTop, Theme.ChromeBottom);
+            // 底：和顶栏同一个颜色，避免出现"一块补丁"
+            using (SolidBrush bg = new SolidBrush(Theme.HeaderBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
 
             double hv = _hover.Value;
 
             if (hv > 0.01)
             {
-                Color tint = _kind == WindowGlyphKind.Close ? Theme.Danger : Color.White;
-                int alpha = (int)((_kind == WindowGlyphKind.Close ? 215 : 26) * hv);
+                Color tint = _kind == WindowGlyphKind.Close ? Theme.Danger : Theme.HeaderHover;
+                int alpha = (int)((_kind == WindowGlyphKind.Close ? 215 : 255) * hv);
 
                 using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, tint.R, tint.G, tint.B)))
                 {
@@ -574,7 +574,10 @@ namespace ConvenientToolbox.UI
                 }
             }
 
-            Color fg = Theme.Lerp(Color.FromArgb(200, 208, 220), Color.White, hv);
+            // 关闭键悬停时底色是红的，图标要转白；其余两个键悬停是浅灰底，图标转深
+            Color fg = _kind == WindowGlyphKind.Close
+                ? Theme.Lerp(Theme.HeaderSub, Color.White, hv)
+                : Theme.Lerp(Theme.HeaderSub, Theme.HeaderText, hv);
             int cx = Width / 2;
             int cy = Height / 2;
 

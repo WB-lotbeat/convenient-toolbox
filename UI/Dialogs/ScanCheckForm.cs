@@ -25,8 +25,6 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class ScanCheckForm : UiDialogForm
     {
-        private const int Pad = 22;
-        private const int BtnH = 36;
 
         private CheckedListBox _list;
         private Label _hint;
@@ -71,9 +69,6 @@ namespace ConvenientToolbox.UI.Dialogs
             if (listHeight < 132) listHeight = 132;
             if (listHeight > 330) listHeight = 330;
 
-            int width = 476;
-            ClientSize = new Size(width, 152 + listHeight + 10 + 26 + 10 + BtnH + 18);
-
             BuildUi(items, preChecked, listHeight);
             UpdateHint(CountChecked());
         }
@@ -110,68 +105,84 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private void BuildUi(List<string> items, ICollection<string> preChecked, int listHeight)
         {
-            // ---------- 标题 ----------
+            const int width = 496;
+            const int headerH = 86;      // 标题 28 + 两行正文 20+20 + 一行小字 18
+
+            int height = DialogLayout.PadY + headerH + DialogLayout.Gap
+                       + 30                            // 新增类型行
+                       + DialogLayout.Gap
+                       + listHeight
+                       + DialogLayout.Gap
+                       + 26                            // 全选 / 计数
+                       + 12
+                       + DialogLayout.BtnH
+                       + DialogLayout.PadY + 2;
+
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
+
+            // ---------- 标题 + 三段说明 ----------
+            // 说明分三行、两种字号：前两行是"规则"（正文色），第三行是"副作用提醒"（更小更淡）。
+            // 原来四段文字用绝对坐标叠在 20px 的间距上，行距全靠手算，改一个字就挤在一起。
+            TableLayoutPanel header = new TableLayoutPanel();
+            header.Dock = DockStyle.Fill;
+            header.BackColor = Color.White;
+            header.ColumnCount = 1;
+            header.RowCount = 4;
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.RowStyles.Add(new RowStyle(SizeType.Absolute, DialogLayout.TitleH));
+            header.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+            header.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+            header.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
+
             Label title = new Label();
             title.Text = "选择本次要检查的零件类型";
-            title.Font = Theme.H2;
+            title.Font = Theme.DialogTitle;
             title.ForeColor = Theme.Text;
-            title.AutoSize = false;
-            title.Location = new Point(Pad, 20);
-            title.Size = new Size(ClientSize.Width - Pad * 2, 28);
+            title.Dock = DockStyle.Fill;
             title.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(title);
+            title.Margin = new Padding(0);
 
-            // ---------- 说明 ----------
-            Label sub1 = new Label();
-            sub1.Text = "勾上的类型算合格，没勾的算「不在检查范围」。";
-            sub1.Font = Theme.Body;
+            Label sub1 = DialogLayout.Body("勾上的类型算合格，没勾的算「不在检查范围」。");
             sub1.ForeColor = Theme.TextSecondary;
-            sub1.AutoSize = false;
-            sub1.Location = new Point(Pad + 1, 54);
-            sub1.Size = new Size(ClientSize.Width - Pad * 2, 20);
-            sub1.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(sub1);
 
-            Label sub2 = new Label();
-            sub2.Text = "检查后只把没填类型、或类型不在勾选范围内的零件列进清单。";
-            sub2.Font = Theme.Body;
+            Label sub2 = DialogLayout.Body("检查后只把没填类型、或类型不在勾选范围内的零件列进清单。");
             sub2.ForeColor = Theme.TextSecondary;
-            sub2.AutoSize = false;
-            sub2.Location = new Point(Pad + 1, 74);
-            sub2.Size = new Size(ClientSize.Width - Pad * 2, 20);
-            sub2.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(sub2);
 
-            Label sub3 = new Label();
-            sub3.Text = "勾选只影响这一次检查；在下面新加的类型会同时记进「合法零件类型」清单。";
-            sub3.Font = Theme.Small;
-            sub3.ForeColor = Theme.TextMuted;
-            sub3.AutoSize = false;
-            sub3.Location = new Point(Pad + 1, 96);
-            sub3.Size = new Size(ClientSize.Width - Pad * 2, 20);
+            Label sub3 = DialogLayout.Sub("勾选只影响这一次检查；在下面新加的类型会同时记进「合法零件类型」清单。");
             sub3.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(sub3);
+
+            header.Controls.Add(title, 0, 0);
+            header.Controls.Add(sub1, 0, 1);
+            header.Controls.Add(sub2, 0, 2);
+            header.Controls.Add(sub3, 0, 3);
+
+            DialogLayout.Add(root, header, headerH);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
 
             // ---------- 新增类型行 ----------
             // 【为什么放这里】用户看到清单里没有自己要的类型时，第一反应是"在这加"。
             // 让他退出弹窗、去主界面「合法零件类型」里加完再回来，多三次点击；
             // 而且他不知道该去哪加。所以直接把入口摆在清单上方。
             // 代价要讲清楚：加进去的不只是"这次查"，它同时进了合法清单（见 sub3 的说明）。
-            Label lblAdd = new Label();
-            lblAdd.Text = "新增类型：";
-            lblAdd.Font = Theme.Body;
+            TableLayoutPanel addRow = new TableLayoutPanel();
+            addRow.Dock = DockStyle.Fill;
+            addRow.BackColor = Color.White;
+            addRow.ColumnCount = 3;
+            addRow.RowCount = 1;
+            addRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+            addRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            addRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+            addRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            Label lblAdd = DialogLayout.Body("新增类型：");
             lblAdd.ForeColor = Theme.TextSecondary;
-            lblAdd.AutoSize = false;
-            lblAdd.Location = new Point(Pad, 118);
-            lblAdd.Size = new Size(70, 26);
-            lblAdd.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(lblAdd);
 
             _txtNew = new TextBox();
             _txtNew.Font = new Font("微软雅黑", 10F);
             _txtNew.BorderStyle = BorderStyle.FixedSingle;
-            _txtNew.Location = new Point(Pad + 72, 118);
-            _txtNew.Size = new Size(ClientSize.Width - Pad * 2 - 72 - 8 - 64, 26);
+            _txtNew.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _txtNew.Margin = new Padding(0, 0, 8, 0);
             _txtNew.MaxLength = 40;
             // 回车＝点添加。不拦的话 AcceptButton（开始检查）会抢走这一下回车，
             // 用户刚打完字就直接开跑了，加的类型根本没生效。
@@ -184,24 +195,31 @@ namespace ConvenientToolbox.UI.Dialogs
                     AddType();
                 }
             };
-            Controls.Add(_txtNew);
 
             UiButton btnAdd = new UiButton();
             btnAdd.Text = "添加";
             btnAdd.Style = UiButtonStyle.Secondary;
             btnAdd.Size = new Size(64, 28);
-            btnAdd.Location = new Point(ClientSize.Width - Pad - 64, 117);
+            btnAdd.Anchor = AnchorStyles.Left;
+            btnAdd.Margin = new Padding(0, 0, 8, 0);
             btnAdd.Click += delegate { AddType(); };
-            Controls.Add(btnAdd);
+
+            addRow.Controls.Add(lblAdd, 0, 0);
+            addRow.Controls.Add(_txtNew, 1, 0);
+            addRow.Controls.Add(btnAdd, 2, 0);
+
+            DialogLayout.Add(root, addRow, 30);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
 
             // ---------- 复选列表 ----------
             // 外层 Panel 只干一件事：给列表画一圈 1px 细边框。
             // CheckedListBox 自带的 FixedSingle 边框是 3D 凹陷的，和整体扁平风格不搭。
             Panel box = new Panel();
-            box.Location = new Point(Pad, 152);
-            box.Size = new Size(ClientSize.Width - Pad * 2, listHeight);
+            box.Dock = DockStyle.Fill;
             box.BackColor = Theme.Border;
             box.Padding = new Padding(1);
+            box.Margin = new Padding(0);
 
             _list = new CheckedListBox();
             _list.Dock = DockStyle.Fill;
@@ -238,59 +256,75 @@ namespace ConvenientToolbox.UI.Dialogs
             };
 
             box.Controls.Add(_list);
-            Controls.Add(box);
 
-            int bottom = 152 + listHeight;
+            // 列表吃剩余空间：类型再多也不会把底部按钮顶出窗口
+            DialogLayout.AddFill(root, box);
 
-            // ---------- 全选 / 全不选 ----------
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            // ---------- 全选 / 全不选 / 计数 ----------
+            TableLayoutPanel tools = new TableLayoutPanel();
+            tools.Dock = DockStyle.Fill;
+            tools.BackColor = Color.White;
+            tools.ColumnCount = 3;
+            tools.RowCount = 1;
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            tools.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
             UiButton btnAll = new UiButton();
             btnAll.Text = "全选";
             btnAll.Style = UiButtonStyle.Ghost;
             btnAll.Size = new Size(58, 26);
-            btnAll.Location = new Point(Pad, bottom + 10);
+            btnAll.Anchor = AnchorStyles.Left;
+            btnAll.Margin = new Padding(0);
             btnAll.Click += delegate { SetAllChecked(true); };
-            Controls.Add(btnAll);
 
             UiButton btnNone = new UiButton();
             btnNone.Text = "全不选";
             btnNone.Style = UiButtonStyle.Ghost;
             btnNone.Size = new Size(70, 26);
-            btnNone.Location = new Point(Pad + 62, bottom + 10);
+            btnNone.Anchor = AnchorStyles.Left;
+            btnNone.Margin = new Padding(0);
             btnNone.Click += delegate { SetAllChecked(false); };
-            Controls.Add(btnNone);
 
             _hint = new Label();
             _hint.Text = "";
             _hint.Font = Theme.Small;
             _hint.ForeColor = Theme.TextSecondary;
             _hint.AutoSize = false;
-            _hint.Location = new Point(Pad + 142, bottom + 10);
-            _hint.Size = new Size(ClientSize.Width - Pad * 2 - 142, 26);
+            _hint.Dock = DockStyle.Fill;
             _hint.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(_hint);
+            _hint.AutoEllipsis = true;
+            _hint.Margin = new Padding(8, 0, 0, 0);
+
+            tools.Controls.Add(btnAll, 0, 0);
+            tools.Controls.Add(btnNone, 1, 0);
+            tools.Controls.Add(_hint, 2, 0);
+
+            DialogLayout.Add(root, tools, 26);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(12), 12);
 
             // ---------- 底部按钮 ----------
-            int btnY = bottom + 10 + 26 + 10;
-
             _btnOk = new UiButton();
             _btnOk.Text = "开始检查";
             _btnOk.Style = UiButtonStyle.Primary;
-            _btnOk.Size = new Size(104, BtnH);
-            _btnOk.Location = new Point(ClientSize.Width - Pad - 104, btnY);
+            _btnOk.Size = new Size(104, DialogLayout.BtnH);
             _btnOk.Click += delegate { Confirm(); };
-            Controls.Add(_btnOk);
 
             UiButton btnCancel = new UiButton();
             btnCancel.Text = "取消";
             btnCancel.Style = UiButtonStyle.Secondary;
-            btnCancel.Size = new Size(88, BtnH);
-            btnCancel.Location = new Point(ClientSize.Width - Pad - 104 - 8 - 88, btnY);
+            btnCancel.Size = new Size(88, DialogLayout.BtnH);
             btnCancel.Click += delegate
             {
                 DialogResult = DialogResult.Cancel;
                 Close();
             };
-            Controls.Add(btnCancel);
+
+            DialogLayout.Add(root, DialogLayout.Footer(btnCancel, _btnOk), DialogLayout.BtnH);
 
             AcceptButton = _btnOk;
         }

@@ -150,7 +150,9 @@ namespace ConvenientToolbox.UI.Controls
 
             Color fill = Theme.Lerp(Color.White, soft, cv);
             Color border = Theme.Lerp(Theme.Border, accent, cv);
-            Color fore = Theme.Lerp(Theme.TextSecondary, accent, cv);
+            // 选中态文字不跟着变强调色：黄字落在白/淡黄底上几乎看不见，
+            // 所以文字一律往深走，颜色只由边框和淡底承担。
+            Color fore = Theme.Lerp(Theme.TextSecondary, Theme.Text, cv);
 
             if (hv > 0.01 && cv < 0.5)
             {

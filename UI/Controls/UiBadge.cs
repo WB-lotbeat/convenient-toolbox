@@ -31,7 +31,8 @@ namespace ConvenientToolbox.UI.Controls
                    | ControlStyles.ResizeRedraw, true);
 
             Fill = Theme.PrimarySoft;
-            TextColor = Theme.Primary;
+            // 淡黄底上必须是深黄字，用主色本身（纯黄）会看不清
+            TextColor = Theme.PrimaryDeep;
             Font = Theme.Small;
             Height = 22;
             Width = 60;

@@ -39,8 +39,6 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class FilePartTypeForm : UiDialogForm
     {
-        private const int Pad = 22;
-
         private readonly IToolboxHost _host;
         private readonly WhitelistStore _whitelist;
 
@@ -76,9 +74,6 @@ namespace ConvenientToolbox.UI.Dialogs
             int gridHeight = _all.Count * 26 + 40;
             if (gridHeight < 200) gridHeight = 200;
             if (gridHeight > 420) gridHeight = 420;
-
-            // 14 上内边距 + 74 标题 + 44 工具条 + 表格 + 28 状态 + 62 按钮 + 12 下内边距 + 2 描边
-            ClientSize = new Size(1000, 14 + 74 + 44 + gridHeight + 28 + 62 + 12 + 2);
 
             BuildUi(gridHeight);
             Reload(false);
@@ -117,124 +112,89 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private void BuildUi(int gridHeight)
         {
-            TableLayoutPanel root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill;
-            root.BackColor = Color.White;
-            root.ColumnCount = 1;
-            root.RowCount = 5;
-            root.Padding = new Padding(Pad, 14, Pad, 12);
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, gridHeight));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            const int width = 1000;
 
-            root.Controls.Add(BuildHeader(), 0, 0);
-            root.Controls.Add(BuildToolbar(), 0, 1);
-            root.Controls.Add(BuildGrid(), 0, 2);
-            root.Controls.Add(BuildStatus(), 0, 3);
-            root.Controls.Add(BuildButtons(), 0, 4);
+            // 标题区 = 标题 28 + 说明两行 34 + 4
+            int headerH = DialogLayout.HeaderH(2);
 
-            Controls.Add(root);
+            int height = DialogLayout.PadY + headerH + DialogLayout.Gap
+                       + 36                                   // 工具条
+                       + DialogLayout.Gap
+                       + gridHeight
+                       + 6 + 22                               // 状态行
+                       + DialogLayout.GapLg + DialogLayout.BtnH
+                       + DialogLayout.PadY + 2;
+
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
+
+            DialogLayout.Add(root, BuildHeader(), headerH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            DialogLayout.Add(root, BuildToolbar(), 36);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            // 表格吃剩余空间：窗口被压扁时先缩表格（它自己滚动），按钮永远在底部
+            DialogLayout.AddFill(root, BuildGrid());
+
+            DialogLayout.Add(root, DialogLayout.Spacer(6), 6);
+            DialogLayout.Add(root, BuildStatus(), 22);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
+            DialogLayout.Add(root, BuildButtons(), DialogLayout.BtnH);
         }
 
         private Control BuildHeader()
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 2;
-            t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 44));
-
-            TableLayoutPanel textHost = new TableLayoutPanel();
-            textHost.Dock = DockStyle.Fill;
-            textHost.BackColor = Color.White;
-            textHost.ColumnCount = 1;
-            textHost.RowCount = 2;
-            textHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            textHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            textHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            Label title = new Label();
-            title.Text = "填写零件类型";
-            title.Font = Theme.H2;
-            title.ForeColor = Theme.Text;
-            title.Dock = DockStyle.Fill;
-            title.TextAlign = ContentAlignment.MiddleLeft;
-
-            Label sub = new Label();
-            sub.Text = "改完点「写入并保存」，值会写进零件的自定义属性【零件类型】并保存文件。\r\n" +
-                       "整理计划只看这个属性 —— 填对了，整理时这些零件才不会掉进「未分类」。";
-            sub.Font = Theme.Small;
-            sub.ForeColor = Theme.TextSecondary;
-            sub.Dock = DockStyle.Fill;
-            sub.TextAlign = ContentAlignment.TopLeft;
-
-            textHost.Controls.Add(title, 0, 0);
-            textHost.Controls.Add(sub, 0, 1);
-
-            Panel closeHost = new Panel();
-            closeHost.Dock = DockStyle.Fill;
-            closeHost.BackColor = Color.White;
-
-            UiButton btnX = new UiButton();
-            btnX.Text = "×";
-            btnX.Style = UiButtonStyle.Ghost;
-            btnX.ShowShadow = false;
-            btnX.Font = Theme.H2;
-            btnX.Dock = DockStyle.Top;
-            btnX.Height = 28;
-            btnX.Click += delegate { Close(); };
-
-            closeHost.Controls.Add(btnX);
-
-            t.Controls.Add(textHost, 0, 0);
-            t.Controls.Add(closeHost, 1, 0);
-            return t;
+            return DialogLayout.Header(
+                "填写零件类型",
+                "改完点「写入并保存」，值会写进零件的自定义属性【零件类型】并保存文件。\r\n" +
+                "整理计划只看这个属性 —— 填对了，整理时这些零件才不会掉进「未分类」。",
+                this);
         }
 
         /// <summary>工具条：筛选（只看未分类 / 全部）＋ 统一设为 ＋ 应用 ＋ 撤销</summary>
         private Control BuildToolbar()
         {
-            FlowLayoutPanel f = new FlowLayoutPanel();
-            f.Dock = DockStyle.Fill;
-            f.BackColor = Color.White;
-            f.WrapContents = false;
-            f.FlowDirection = FlowDirection.LeftToRight;
+            // 【为什么不用 FlowLayoutPanel】以前它在用，靠给每个控件单独写 Margin（0,8 / 0,4 / 0,2）
+            // 来"假装"对齐 —— 结果标签、下拉框、按钮各差 2~6px，放大看是一条锯齿。
+            // TableLayoutPanel 一行六格，全部 Anchor=Left（= 垂直居中），谁也不用凑 Margin。
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.BackColor = Color.White;
+            t.ColumnCount = 7;
+            t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));    // 显示
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 216));   // 筛选下拉
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));    // 统一设为
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 158));   // 类型下拉
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116));   // 应用
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));    // 撤销
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));    // 剩余
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-            Label lblFilter = new Label();
-            lblFilter.Text = "显示";
-            lblFilter.Font = Theme.Body;
+            Label lblFilter = DialogLayout.Body("显示");
             lblFilter.ForeColor = Theme.TextSecondary;
-            lblFilter.AutoSize = true;
-            lblFilter.Margin = new Padding(0, 8, 8, 0);
 
             _cboFilter = new ComboBox();
             _cboFilter.DropDownStyle = ComboBoxStyle.DropDownList;
             _cboFilter.Font = Theme.Body;
             _cboFilter.Width = 200;
-            _cboFilter.Margin = new Padding(0, 4, 22, 0);
+            _cboFilter.Anchor = AnchorStyles.Left;
+            _cboFilter.Margin = new Padding(0, 0, 16, 0);
             _cboFilter.SelectedIndexChanged += delegate
             {
                 if (_building) return;
                 Reload(true);
             };
 
-            Label lblBulk = new Label();
-            lblBulk.Text = "统一设为";
-            lblBulk.Font = Theme.Body;
+            Label lblBulk = DialogLayout.Body("统一设为");
             lblBulk.ForeColor = Theme.TextSecondary;
-            lblBulk.AutoSize = true;
-            lblBulk.Margin = new Padding(0, 8, 8, 0);
 
             _cboBulk = new ComboBox();
             _cboBulk.DropDownStyle = ComboBoxStyle.DropDown;      // 可编辑：允许写清单里没有的新类型
             _cboBulk.Font = Theme.Body;
             _cboBulk.Width = 150;
-            _cboBulk.Margin = new Padding(0, 4, 8, 0);
+            _cboBulk.Anchor = AnchorStyles.Left;
+            _cboBulk.Margin = new Padding(0, 0, 8, 0);
             _cboBulk.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
             _cboBulk.AutoCompleteSource = AutoCompleteSource.ListItems;
 
@@ -242,25 +202,27 @@ namespace ConvenientToolbox.UI.Dialogs
             btnApply.Text = "应用到上表";
             btnApply.Style = UiButtonStyle.Secondary;
             btnApply.Size = new Size(104, 30);
-            btnApply.Margin = new Padding(0, 2, 8, 0);
+            btnApply.Anchor = AnchorStyles.Left;
+            btnApply.Margin = new Padding(0, 0, 12, 0);
             btnApply.Click += delegate { ApplyBulk(); };
 
             _btnUndo = new UiButton();
             _btnUndo.Text = "撤销";
             _btnUndo.Style = UiButtonStyle.Ghost;
             _btnUndo.Size = new Size(64, 30);
-            _btnUndo.Margin = new Padding(0, 2, 0, 0);
+            _btnUndo.Anchor = AnchorStyles.Left;
+            _btnUndo.Margin = new Padding(0);
             _btnUndo.Enabled = false;
             _btnUndo.Click += delegate { UndoEdits(); };
 
-            f.Controls.Add(lblFilter);
-            f.Controls.Add(_cboFilter);
-            f.Controls.Add(lblBulk);
-            f.Controls.Add(_cboBulk);
-            f.Controls.Add(btnApply);
-            f.Controls.Add(_btnUndo);
+            t.Controls.Add(lblFilter, 0, 0);
+            t.Controls.Add(_cboFilter, 1, 0);
+            t.Controls.Add(lblBulk, 2, 0);
+            t.Controls.Add(_cboBulk, 3, 0);
+            t.Controls.Add(btnApply, 4, 0);
+            t.Controls.Add(_btnUndo, 5, 0);
 
-            return f;
+            return t;
         }
 
         private Control BuildGrid()
@@ -348,37 +310,20 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private Control BuildButtons()
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 3;
-            t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 166));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-
             _btnWrite = new UiButton();
             _btnWrite.Text = "写入并保存";
             _btnWrite.Style = UiButtonStyle.Primary;
-            _btnWrite.Anchor = AnchorStyles.None;
-            _btnWrite.Size = new Size(156, 40);
-            _btnWrite.Margin = new Padding(0, 0, 10, 0);
+            _btnWrite.Size = new Size(156, DialogLayout.BtnH);
             _btnWrite.Enabled = false;
             _btnWrite.Click += delegate { WriteEdits(); };
 
             UiButton btnClose = new UiButton();
             btnClose.Text = "关闭";
             btnClose.Style = UiButtonStyle.Secondary;
-            btnClose.Anchor = AnchorStyles.None;
-            btnClose.Size = new Size(100, 40);
-            btnClose.Margin = new Padding(10, 0, 0, 0);
+            btnClose.Size = new Size(100, DialogLayout.BtnH);
             btnClose.Click += delegate { Close(); };
 
-            t.Controls.Add(new Panel(), 0, 0);
-            t.Controls.Add(_btnWrite, 1, 0);
-            t.Controls.Add(btnClose, 2, 0);
-
-            return t;
+            return DialogLayout.Footer(btnClose, _btnWrite);
         }
 
         #endregion
@@ -530,7 +475,8 @@ namespace ConvenientToolbox.UI.Dialogs
             if (r.IsDirty)
             {
                 cell.Style.Font = Theme.BodyBold;
-                cell.Style.ForeColor = Theme.Primary;
+                // 底色已经是淡黄了，文字再用黄就糊成一片 —— 用粗体 + 深色来强调"改过没写"
+                cell.Style.ForeColor = Theme.Text;
                 row.DefaultCellStyle.BackColor = Theme.PrimarySoft;
                 cell.ToolTipText = "已改，还没写入。原值：" + DisplayOf(r.DisplayType);
                 row.Cells[3].Value = "已改，待写入";

@@ -43,51 +43,32 @@ namespace ConvenientToolbox.UI.Dialogs
                 _flags[t] = store.GeneratesConfig(t);
             }
 
-            ClientSize = new Size(520, 604);
             BuildUi();
             RefreshList();
         }
 
         private void BuildUi()
         {
-            Panel root = new Panel();
-            root.Dock = DockStyle.Fill;
-            root.BackColor = Color.White;
-            root.Padding = new Padding(24, 20, 24, 16);
-            Controls.Add(root);
+            const int width = 520;
 
-            // ---------- 顶部标题 ----------
-            Panel header = new Panel();
-            header.Dock = DockStyle.Top;
-            header.Height = 74;
-            header.BackColor = Color.White;
+            // 列表高度跟着条目数走，但没有下限就会像"坏了的空框"，没有上限就会顶出屏幕
+            int listH = _items.Count * 30 + 6;
+            if (listH < 190) listH = 190;
+            if (listH > 360) listH = 360;
 
-            Label title = new Label();
-            title.Text = "合法零件类型";
-            title.Font = Theme.H1;
-            title.ForeColor = Theme.Text;
-            title.AutoSize = false;
-            title.Location = new Point(0, 0);
-            title.Size = new Size(430, 30);
-            header.Controls.Add(title);
+            const int headerH = 68;      // 标题 28 + 说明两行 34 + 6
 
-            Label sub = new Label();
-            sub.Text = "这里维护哪些类型算合法。右侧开关控制「是否生成同名配置」。";
-            sub.Font = Theme.Small;
-            sub.ForeColor = Theme.TextSecondary;
-            sub.AutoSize = false;
-            sub.Location = new Point(1, 34);
-            sub.Size = new Size(460, 22);
-            header.Controls.Add(sub);
+            int height = DialogLayout.PadY + headerH + DialogLayout.Gap
+                       + listH
+                       + 6 + 34                   // 列表 → 新增行
+                       + 4 + 22                   // 新增行 → 计数/提示
+                       + DialogLayout.GapLg + DialogLayout.BtnH
+                       + DialogLayout.PadY + 2;
 
-            Label sub2 = new Label();
-            sub2.Text = "例：把「装配体」关掉，就不会额外生成一个叫「装配体」的配置。";
-            sub2.Font = Theme.Small;
-            sub2.ForeColor = Theme.TextSecondary;
-            sub2.AutoSize = false;
-            sub2.Location = new Point(1, 54);
-            sub2.Size = new Size(460, 22);
-            header.Controls.Add(sub2);
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
+
+            DialogLayout.Add(root, BuildHeader(), headerH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
 
             // ---------- 中间列表 ----------
             _list = new ListBox();
@@ -99,6 +80,7 @@ namespace ConvenientToolbox.UI.Dialogs
             _list.DrawMode = DrawMode.OwnerDrawFixed;
             _list.ItemHeight = 30;
             _list.Cursor = Cursors.Hand;
+            _list.Margin = new Padding(0);
 
             _list.DrawItem += delegate (object s, DrawItemEventArgs e)
             {
@@ -117,7 +99,7 @@ namespace ConvenientToolbox.UI.Dialogs
                 // 左侧：类型名
                 TextRenderer.DrawText(e.Graphics, name, _list.Font,
                     new Rectangle(e.Bounds.X + 12, e.Bounds.Y, e.Bounds.Width - SwitchZoneW - 20, e.Bounds.Height),
-                    selected ? Theme.Primary : Theme.Text,
+                    selected ? Theme.Text : Theme.TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
                 // 右侧：自绘开关（一个小方框 + 文字）
@@ -139,26 +121,28 @@ namespace ConvenientToolbox.UI.Dialogs
                 UpdateHint();
             };
 
-            // ---------- 新增/删除行 ----------
-            Panel addRow = new Panel();
-            addRow.Dock = DockStyle.Bottom;
-            addRow.Height = 44;
-            addRow.BackColor = Color.White;
+            // 列表吃剩余空间：条目再多也不会把底部的"保存"顶出去
+            DialogLayout.AddFill(root, _list);
 
+            DialogLayout.Add(root, DialogLayout.Spacer(6), 6);
+
+            // ---------- 新增/删除行 ----------
             TableLayoutPanel addLayout = new TableLayoutPanel();
             addLayout.Dock = DockStyle.Fill;
             addLayout.BackColor = Color.White;
             addLayout.ColumnCount = 3;
             addLayout.RowCount = 1;
             addLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            addLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+            addLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
             addLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+            addLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             _input = new TextBox();
-            _input.Dock = DockStyle.Fill;
             _input.Font = Theme.Body;
             _input.BorderStyle = BorderStyle.FixedSingle;
-            _input.Margin = new Padding(0, 10, 0, 0);
+            _input.Height = 24;
+            _input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _input.Margin = new Padding(0, 0, 8, 0);
             _input.KeyDown += delegate (object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) AddItem();
@@ -167,14 +151,16 @@ namespace ConvenientToolbox.UI.Dialogs
             UiButton btnAdd = new UiButton();
             btnAdd.Text = "添加";
             btnAdd.Style = UiButtonStyle.Secondary;
-            btnAdd.Dock = DockStyle.Fill;
-            btnAdd.Margin = new Padding(8, 6, 0, 6);
+            btnAdd.Size = new Size(84, 30);
+            btnAdd.Anchor = AnchorStyles.Left;
+            btnAdd.Margin = new Padding(0, 0, 8, 0);
 
             UiButton btnDel = new UiButton();
             btnDel.Text = "删除";
             btnDel.Style = UiButtonStyle.Ghost;
-            btnDel.Dock = DockStyle.Fill;
-            btnDel.Margin = new Padding(4, 6, 0, 6);
+            btnDel.Size = new Size(72, 30);
+            btnDel.Anchor = AnchorStyles.Left;
+            btnDel.Margin = new Padding(0);
 
             btnAdd.Click += delegate { AddItem(); };
             btnDel.Click += delegate { RemoveItem(); };
@@ -182,64 +168,63 @@ namespace ConvenientToolbox.UI.Dialogs
             addLayout.Controls.Add(_input, 0, 0);
             addLayout.Controls.Add(btnAdd, 1, 0);
             addLayout.Controls.Add(btnDel, 2, 0);
-            addRow.Controls.Add(addLayout);
+
+            DialogLayout.Add(root, addLayout, 34);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(4), 4);
+
+            // ---------- 计数 / 校验提示 ----------
+            // 【为什么在"新增行"下面】这句话既报数量也报错误（"请输入类型名称"）。
+            // 原来它排在新增行上面，用户点"添加"失败时，提示出现在他正在输入的那一行**上面**，
+            // 眼睛不会往上看，就以为按钮没反应。
+            _hint = new Label();
+            _hint.Text = "";
+            _hint.Font = Theme.Small;
+            _hint.ForeColor = Theme.TextSecondary;
+            _hint.AutoSize = false;
+            _hint.Dock = DockStyle.Fill;
+            _hint.TextAlign = ContentAlignment.MiddleLeft;
+            _hint.AutoEllipsis = true;
+            _hint.Margin = new Padding(0);
+
+            DialogLayout.Add(root, _hint, 22);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
 
             // ---------- 底部按钮 ----------
-            Panel footer = new Panel();
-            footer.Dock = DockStyle.Bottom;
-            footer.Height = 56;
-            footer.BackColor = Color.White;
-
-            FlowLayoutPanel footFlow = new FlowLayoutPanel();
-            footFlow.Dock = DockStyle.Fill;
-            footFlow.BackColor = Color.White;
-            footFlow.FlowDirection = FlowDirection.RightToLeft;
-            footFlow.WrapContents = false;
-
-            UiButton btnSave = new UiButton();
-            btnSave.Text = "保存";
-            btnSave.Style = UiButtonStyle.Primary;
-            btnSave.Size = new Size(96, 36);
-            btnSave.Margin = new Padding(8, 10, 0, 0);
-            btnSave.Click += delegate { SaveAndClose(); };
+            UiButton btnReset = new UiButton();
+            btnReset.Text = "恢复默认";
+            btnReset.Style = UiButtonStyle.Ghost;
+            btnReset.Size = new Size(96, DialogLayout.BtnH);
+            btnReset.Click += delegate { ResetItems(); };
 
             UiButton btnCancel = new UiButton();
             btnCancel.Text = "取消";
             btnCancel.Style = UiButtonStyle.Secondary;
-            btnCancel.Size = new Size(96, 36);
-            btnCancel.Margin = new Padding(8, 10, 0, 0);
+            btnCancel.Size = new Size(96, DialogLayout.BtnH);
             btnCancel.Click += delegate
             {
                 DialogResult = DialogResult.Cancel;
                 Close();
             };
 
-            UiButton btnReset = new UiButton();
-            btnReset.Text = "恢复默认";
-            btnReset.Style = UiButtonStyle.Ghost;
-            btnReset.Size = new Size(96, 36);
-            btnReset.Margin = new Padding(0, 10, 0, 0);
-            btnReset.Click += delegate { ResetItems(); };
+            UiButton btnSave = new UiButton();
+            btnSave.Text = "保存";
+            btnSave.Style = UiButtonStyle.Primary;
+            btnSave.Size = new Size(96, DialogLayout.BtnH);
+            btnSave.Click += delegate { SaveAndClose(); };
 
-            footFlow.Controls.Add(btnSave);
-            footFlow.Controls.Add(btnCancel);
-            footFlow.Controls.Add(btnReset);
-            footer.Controls.Add(footFlow);
+            // 左"恢复默认"、中"取消"、右"保存"：破坏性的在最左，常用的在最右
+            DialogLayout.Add(root, DialogLayout.Footer(btnReset, btnCancel, btnSave), DialogLayout.BtnH);
+        }
 
-            // ---------- 提示文字 ----------
-            _hint = new Label();
-            _hint.Text = "";
-            _hint.Dock = DockStyle.Bottom;
-            _hint.Height = 24;
-            _hint.Font = Theme.Small;
-            _hint.ForeColor = Theme.TextSecondary;
-
-            // ★ 添加顺序：先 Fill，再 Bottom，最后 Top
-            root.Controls.Add(_list);
-            root.Controls.Add(_hint);
-            root.Controls.Add(addRow);
-            root.Controls.Add(footer);
-            root.Controls.Add(header);
+        private Control BuildHeader()
+        {
+            return DialogLayout.Header(
+                "合法零件类型",
+                "这里维护哪些类型算合法。右侧开关控制「是否生成同名配置」。\r\n" +
+                "例：把「装配体」关掉，就不会额外生成一个叫「装配体」的配置。",
+                this);
         }
 
         /// <summary>画右侧那个"生成配置"开关</summary>
@@ -268,7 +253,7 @@ namespace ConvenientToolbox.UI.Dialogs
 
             if (on)
             {
-                using (Pen p = new Pen(Color.White, 1.8f))
+                using (Pen p = new Pen(Theme.OnPrimary, 1.8f))
                 {
                     p.StartCap = LineCap.Round;
                     p.EndCap = LineCap.Round;

@@ -38,7 +38,8 @@ namespace ConvenientToolbox.Addin
 
         private ISldWorks _swApp;
         private ICommandManager _cmdMgr;
-        private ICommandGroup _cmdGroup;
+        /// <summary>每个功能一个命令组：SolidWorks 的图标挂在组上，一组只能有一套图</summary>
+        private ICommandGroup[] _groups;
         private BitmapHandler _bmp;
         private int _addinId;
 
@@ -270,45 +271,13 @@ namespace ConvenientToolbox.Addin
                 AddinLog.Detail("清理旧命令组：无残留或失败（" + ex.Message + "）");
             }
 
-            int cmdGroupErr = 0;
-
-            // 第 6 个参数 ignorePrevious = true：忽略 SolidWorks 缓存在注册表里的旧命令组数据。
-            // 我们反复编译、反复加载，缓存里可能存着上一次的旧命令 ID，
-            // 新旧 ID 对不上时选项卡会变成空页（官方模板注释原话：the tab will be blank）。
-            // 固定传 true 等于每次都重新生成一遍，最省心。
-            _cmdGroup = _cmdMgr.CreateCommandGroup2(
-                CMD_GROUP_ID,
-                CMD_TITLE,
-                CMD_TITLE,
-                "convenient工具箱：装配体配置整理工具",
-                -1,
-                true,
-                ref cmdGroupErr);
-
-            if (_cmdGroup == null)
-            {
-                AddinLog.Write("！！CreateCommandGroup2 失败，错误码 " + cmdGroupErr);
-
-                System.Windows.Forms.MessageBox.Show(
-                    "创建工具栏失败，错误码：" + cmdGroupErr +
-                    "\n\n日志：" + AddinLog.FilePath,
-                    "convenient工具箱");
-                return;
-            }
-
-            AddinLog.Detail("CreateCommandGroup2：成功（返回码 " + cmdGroupErr + "）");
-
-            // 图标：内嵌资源名 = 命名空间.文件名
-            string[] icons = new string[6];
+            // ---- 每个功能一个 CommandGroup ----
+            // 【为什么要拆组】SolidWorks 的图标是挂在 CommandGroup 上的，
+            //   一个组只有一套 IconList（6 档尺寸 20/32/40/64/96/128）。同一组里的多个命令
+            //   只能共用这套图 —— 这正是「三个按钮长得一模一样」的根因；
+            //   也是「后两个没图标」的根因：它们被要求取第 6、12 张，而组里只有 6 张。
+            //   拆成三个组，每组自带 6 张、序号固定 0，不可能越界。
             string[] mainIcons = new string[6];
-
-            icons[0] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar20x.png", asm);
-            icons[1] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar32x.png", asm);
-            icons[2] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar40x.png", asm);
-            icons[3] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar64x.png", asm);
-            icons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar96x.png", asm);
-            icons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar128x.png", asm);
-
             mainIcons[0] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_20.png", asm);
             mainIcons[1] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_32.png", asm);
             mainIcons[2] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_40.png", asm);
@@ -316,73 +285,107 @@ namespace ConvenientToolbox.Addin
             mainIcons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_96.png", asm);
             mainIcons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_128.png", asm);
 
-            _cmdGroup.MainIconList = mainIcons;
-            _cmdGroup.IconList = icons;
-
-            // 【注意】SolidWorks 里每个命令会占 6 个图标槽位（20/32/40/64/96/128 各一张）。
-            // 现在只有一个命令，索引 0 就够用。以后加到第 2 个命令时，
-            // 如果新按钮显示成空白，把 icons / mainIcons 扩到 12 个，
-            // 并让第 2 个命令的图标索引用 6（而不是 0）。
+            // 备用图：画图失败时用它，三个按钮会长得一样，但至少不空白
+            string[] legacyIcons = new string[6];
+            legacyIcons[0] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar20x.png", asm);
+            legacyIcons[1] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar32x.png", asm);
+            legacyIcons[2] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar40x.png", asm);
+            legacyIcons[3] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar64x.png", asm);
+            legacyIcons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar96x.png", asm);
+            legacyIcons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar128x.png", asm);
 
             int menuToolbarOption = (int)(swCommandItemType_e.swMenuItem | swCommandItemType_e.swToolbarItem);
 
-            // ---- 每个功能一个命令按钮 ----
-            // 【坑】这里只记 AddCommandItem2 返回的"索引"，
-            // 不能立刻调 get_CommandID 去要"命令ID"——命令组还没 Activate，
-            // 命令ID 尚未分配，此时拿到的会是 -1。往选项卡里塞 -1 的后果是：
-            // 选项卡建出来了但里面是空的，而 SolidWorks 不显示空选项卡，
-            // 表现就是"插件勾上了，工具栏里什么都没有"。
-            int[] cmdIndexes = new int[_features.Count];
             int[] cmdIds = new int[_features.Count];
+            _groups = new ICommandGroup[_features.Count];
 
             // 有任何一步失败就置 false，最后弹一次提示（否则只能靠翻日志才知道）
             bool allOk = true;
+            int okCount = 0;
 
             for (int i = 0; i < _features.Count; i++)
             {
                 IToolboxFeature f = _features[i];
+                int groupId = CMD_GROUP_ID + i;
 
-                // 参数：名称、位置(-1=末尾)、菜单说明、悬停提示、图标序号、点击回调、可用性回调、自定义ID、显示位置
-                cmdIndexes[i] = _cmdGroup.AddCommandItem2(
+                // 上次会话可能残留同 ID 的组，不清理的话 CreateCommandGroup2 直接失败
+                try { _cmdMgr.RemoveCommandGroup(groupId); }
+                catch { }
+
+                int err = 0;
+                ICommandGroup g = _cmdMgr.CreateCommandGroup2(
+                    groupId,
+                    f.Title,
+                    f.Title,
+                    f.Description,
+                    -1,
+                    true,
+                    ref err);
+
+                if (g == null)
+                {
+                    AddinLog.Write("！！CreateCommandGroup2 失败（" + f.Title + "），错误码 " + err);
+                    allOk = false;
+                    continue;
+                }
+
+                g.MainIconList = mainIcons;
+
+                // 这个功能自己的 6 张图（每个尺寸单独画，不是缩放）
+                string[] set = IconFactory.BuildAll(
+                    new IconFactory.Glyph[] { GlyphOf(f.Key) }, AppVersion.Display);
+
+                if (set != null && set.Length == IconFactory.SlotsPerFeature)
+                {
+                    g.IconList = set;
+                    AddinLog.Detail("功能「" + f.Title + "」图标：" + set[0]);
+                }
+                else
+                {
+                    g.IconList = legacyIcons;
+                    AddinLog.Write("功能「" + f.Title + "」图标生成失败，改用内置备用图");
+                }
+
+                // 参数：名称、位置、菜单文字、悬停提示、图标序号、点击回调、可用性回调、自定义ID、显示位置
+                // 图标序号固定 0 —— 这个组里只有一个命令，第一张就是它。
+                int idx = g.AddCommandItem2(
                     f.Title,
                     -1,
-                    f.Description,
-                    f.Title,
+                    "",          // MenuTxt：菜单里别塞解释，只留命令名
+                    f.Title,     // ToolTip：TextBelow 模式下这串字会直接印在图标下方，只放四个字
                     0,
                     f.CommandCallback,
                     "",
                     100 + i,
                     menuToolbarOption);
 
-                AddinLog.Detail("添加按钮「" + f.Title + "」→ 索引=" + cmdIndexes[i]);
-
-                if (cmdIndexes[i] < 0)
+                if (idx < 0)
                 {
-                    AddinLog.Write("！！按钮添加失败：回调名 " + f.CommandCallback +
+                    AddinLog.Write("！！按钮添加失败：回调 " + f.CommandCallback +
                                    " 在 SwAddin 里找不到对应的 public 方法");
+                    allOk = false;
+                    continue;
                 }
-            }
 
-            _cmdGroup.HasToolbar = true;
-            _cmdGroup.HasMenu = true;
-            _cmdGroup.Activate();
+                g.HasToolbar = true;
+                g.HasMenu = true;
+                g.Activate();
 
-            AddinLog.Detail("HasToolbar/HasMenu 已设置，Activate 完成");
-
-            // ---- 激活之后才能拿到真正的命令 ID ----
-            for (int i = 0; i < cmdIndexes.Length; i++)
-            {
-                if (cmdIndexes[i] < 0) { cmdIds[i] = -1; allOk = false; continue; }
-
-                cmdIds[i] = _cmdGroup.get_CommandID(cmdIndexes[i]);
-                AddinLog.Detail("按钮「" + _features[i].Title + "」→ 命令ID=" + cmdIds[i]);
-
-                if (cmdIds[i] < 0)
+                int cid = g.get_CommandID(idx);
+                if (cid < 0)
                 {
-                    AddinLog.Write("！！命令ID 无效（-1），按钮不会显示在选项卡上");
+                    AddinLog.Write("！！命令ID 无效（" + f.Title + "），按钮不会出现在选项卡上");
                     allOk = false;
                 }
+
+                AddinLog.Detail("按钮「" + f.Title + "」→ 组ID " + groupId + "，命令ID=" + cid);
+
+                cmdIds[i] = cid;
+                _groups[i] = g;
+                if (cid >= 0) okCount++;
             }
+
+            AddinLog.Detail("命令组创建完成：" + okCount + " / " + _features.Count);
 
             // ---- 把这些按钮挂到三种文档的「convenient工具箱」选项卡上 ----
             int[] docTypes = new int[]
@@ -432,8 +435,10 @@ namespace ConvenientToolbox.Addin
                 int[] textTypes = new int[cmdIds.Length];
                 for (int j = 0; j < textTypes.Length; j++)
                 {
-                    // 文字横向显示——这样工具栏上看到的就是「配置整理」四个字
-                    textTypes[j] = (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextHorizontal;
+                    // 文字放在图标下方 = 大按钮（和 iCAN 那种一样：方块图标 + 底下文字）。
+                    // 横向（TextHorizontal）会把命令排成一长条"图标 名称 描述"的行，
+                    // 那正是之前看到的形态 —— 不是大按钮，也不好看。
+                    textTypes[j] = (int)swCommandTabButtonTextDisplay_e.swCommandTabButton_TextBelow;
                 }
 
                 bool added = cmdBox.AddCommands(cmdIds, textTypes);
@@ -485,12 +490,22 @@ namespace ConvenientToolbox.Addin
                 }
                 if (_cmdMgr != null)
                 {
-                    _cmdMgr.RemoveCommandGroup(CMD_GROUP_ID);
+                    // 清掉所有可能残留的组：上一版是单组（CMD_GROUP_ID），
+                    // 现在是每功能一个（CMD_GROUP_ID + i），两边都要扫到。
+                    int scan = (_features == null ? 0 : _features.Count) + 1;
+                    for (int k = -1; k <= scan; k++)
+                    {
+                        try { _cmdMgr.RemoveCommandGroup(CMD_GROUP_ID + k); }
+                        catch { }
+                    }
                 }
-                if (_cmdGroup != null)
+                if (_groups != null)
                 {
-                    Marshal.ReleaseComObject(_cmdGroup);
-                    _cmdGroup = null;
+                    foreach (ICommandGroup g in _groups)
+                    {
+                        if (g != null) Marshal.ReleaseComObject(g);
+                    }
+                    _groups = null;
                 }
             }
             catch
@@ -504,6 +519,18 @@ namespace ConvenientToolbox.Addin
         #region 按钮回调（方法名必须与 IToolboxFeature.CommandCallback 一致）
 
         /// <summary>工具栏按钮「配置整理」→ 打开它自己的窗口</summary>
+        /// <summary>
+        /// 功能 Key → 图标种类。
+        /// 新增功能时在这里补一行，否则会默认用「文件整理」的那套图标（不会报错，但按钮会撞图）。
+        /// </summary>
+        private static IconFactory.Glyph GlyphOf(string key)
+        {
+            if (key == "config-organizer") return IconFactory.Glyph.Config;
+            if (key == "updater") return IconFactory.Glyph.Update;
+
+            return IconFactory.Glyph.Files;
+        }
+
         public void CmdConfigOrganizer()
         {
             OpenFeature("config-organizer");

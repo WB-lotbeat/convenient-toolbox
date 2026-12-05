@@ -23,7 +23,6 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class UpdateForm : UiDialogForm
     {
-        private const int Pad = 24;
 
         private readonly UpdateInfo _info;
 
@@ -33,7 +32,7 @@ namespace ConvenientToolbox.UI.Dialogs
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
 
         private Label _lblVersion;
-        private TextBox _txtNotes;
+        private RichTextBox _txtNotes;
         private Label _lblHint;
         private Label _lblStatus;
         private UiProgressBar _bar;
@@ -48,111 +47,126 @@ namespace ConvenientToolbox.UI.Dialogs
             _info = info;
             _app = app;
 
-            int width = 560;
-            int textW = width - Pad * 2;
-            int height = 432;
+            const int width = 600;
+            const int notesH = 168;      // 更新说明的基准高度；窗口被压缩时先缩它（它自己会滚动）
+            const int hintH = 44;        // 两行警告
+            const int statusH = 46;      // 两行状态
 
-            ClientSize = new Size(width, height);
+
+            int height = DialogLayout.PadY
+                       + DialogLayout.TitleH          // 标题
+                       + DialogLayout.RowH            // 版本对比行
+                       + 14                           // 标题区 → 内容
+                       + 20                           // 小节标签
+                       + 4
+                       + notesH
+                       + DialogLayout.GapLg           // 说明 → 风险提示
+                       + hintH
+                       + DialogLayout.GapLg           // 提示 → 进度
+                       + 8 + 8 + statusH              // 进度条 + 状态文字
+                       + DialogLayout.GapLg           // 状态 → 按钮
+                       + DialogLayout.BtnH
+                       + DialogLayout.PadY + 2;
+
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
 
             // ---------- 标题 ----------
-            Label title = new Label();
-            title.Text = "发现新版本";
-            title.Font = Theme.H1;
-            title.ForeColor = Theme.Text;
-            title.AutoSize = false;
-            title.Location = new Point(Pad, 18);
-            title.Size = new Size(textW, 30);
-            title.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(title);
+            DialogLayout.Add(root, DialogLayout.Header("发现新版本", null, this), DialogLayout.TitleH);
 
             // ---------- 版本对比 ----------
-            _lblVersion = new Label();
-            _lblVersion.Text = "本地版本 " + AppVersion.Display + "　→　最新版本 " + info.VersionText;
+            _lblVersion = DialogLayout.Body("本地版本 " + AppVersion.Display + "　→　最新版本 " + info.VersionText);
             _lblVersion.Font = Theme.BodyBold;
-            _lblVersion.ForeColor = Theme.Primary;
-            _lblVersion.AutoSize = false;
-            _lblVersion.Location = new Point(Pad + 1, 52);
-            _lblVersion.Size = new Size(textW, 22);
-            _lblVersion.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(_lblVersion);
+            _lblVersion.ForeColor = Theme.Text;      // 黄字在白底上读不清，靠加粗区分层级
+            _lblVersion.AutoEllipsis = true;
+            DialogLayout.Add(root, _lblVersion, DialogLayout.RowH);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(14), 14);
 
             // ---------- 更新说明 ----------
-            Label lblNotesTitle = new Label();
-            lblNotesTitle.Text = "这一版改了什么：";
-            lblNotesTitle.Font = Theme.Small;
-            lblNotesTitle.ForeColor = Theme.TextSecondary;
-            lblNotesTitle.AutoSize = false;
-            lblNotesTitle.Location = new Point(Pad + 1, 78);
-            lblNotesTitle.Size = new Size(textW, 18);
-            Controls.Add(lblNotesTitle);
+            DialogLayout.Add(root, DialogLayout.Caption("这一版改了什么："), 20);
 
-            _txtNotes = new TextBox();
-            _txtNotes.Multiline = true;
+            DialogLayout.Add(root, DialogLayout.Spacer(4), 4);
+
+            _txtNotes = new RichTextBox();
             _txtNotes.ReadOnly = true;
-            _txtNotes.ScrollBars = ScrollBars.Vertical;
+            _txtNotes.ScrollBars = RichTextBoxScrollBars.Vertical;
             _txtNotes.BorderStyle = BorderStyle.FixedSingle;
             _txtNotes.BackColor = Color.White;
             _txtNotes.ForeColor = Theme.Text;
-            _txtNotes.Font = new Font("微软雅黑", 9F);
-            _txtNotes.Location = new Point(Pad, 98);
-            _txtNotes.Size = new Size(textW, 148);
-            _txtNotes.Text = string.IsNullOrEmpty(info.Notes)
+            _txtNotes.Font = Theme.Body;
+            _txtNotes.DetectUrls = false;
+            _txtNotes.Dock = DockStyle.Fill;
+            _txtNotes.Margin = new Padding(0);
+
+            // 【为什么这里也要渲染 markdown】更新说明是 GitHub Release 正文，写的是 ## 和 **。
+            // 「更新」页的说明框早就改成渲染了，这个弹窗原来还在用 TextBox 原样输出，
+            // 同一个版本号在两处显示成两种样子 —— 用户看到的是"井号和星号"。
+            MarkdownLite.Render(_txtNotes, string.IsNullOrEmpty(info.Notes)
                 ? "（发布者没有填写更新说明）"
-                : info.Notes.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
-            Controls.Add(_txtNotes);
+                : info.Notes);
+
+            DialogLayout.AddFill(root, _txtNotes);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
 
             // ---------- 风险提示 ----------
-            _lblHint = new Label();
+            _lblHint = DialogLayout.Sub(
+                "程序不会保存任何文件 —— 更新前请先自己存好。\r\n" +
+                "确认后会直接关闭 SolidWorks 的全部窗口和进程，再替换插件。");
             // 这句话必须在点按钮之前就看得见：它会保存文件、还会把 SolidWorks 关掉。
             // 用警告色而不是灰色 —— 灰字会被当成"免责声明"直接跳过。
-            _lblHint.Text = "程序不会保存任何文件 —— 更新前请先自己存好。\r\n" +
-                            "确认后会直接关闭 SolidWorks 的全部窗口和进程，再替换插件。";
-            _lblHint.Font = Theme.Small;
             _lblHint.ForeColor = Theme.Warning;
-            _lblHint.AutoSize = false;
-            _lblHint.Location = new Point(Pad + 1, 250);
-            _lblHint.Size = new Size(textW, 38);
-            Controls.Add(_lblHint);
+            _lblHint.AutoEllipsis = false;
+            DialogLayout.Add(root, _lblHint, hintH);
 
-            // ---------- 进度 ----------
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
+
+            // ---------- 进度 + 状态 ----------
+            TableLayoutPanel progress = new TableLayoutPanel();
+            progress.Dock = DockStyle.Fill;
+            progress.BackColor = Color.White;
+            progress.ColumnCount = 1;
+            progress.RowCount = 3;
+            progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            progress.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));
+            progress.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));
+            progress.RowStyles.Add(new RowStyle(SizeType.Absolute, statusH));
+
             _bar = new UiProgressBar();
-            _bar.Location = new Point(Pad, 292);
-            _bar.Size = new Size(textW, 8);
+            _bar.Dock = DockStyle.Fill;
+            _bar.Margin = new Padding(0);
             _bar.Value = 0;
             _bar.Visible = false;
-            Controls.Add(_bar);
 
-            _lblStatus = new Label();
-            _lblStatus.Text = "";
-            _lblStatus.Font = Theme.Small;
-            _lblStatus.ForeColor = Theme.TextSecondary;
-            _lblStatus.AutoSize = false;
-            _lblStatus.Location = new Point(Pad + 1, 302);
-            _lblStatus.Size = new Size(textW, 66);
-            Controls.Add(_lblStatus);
+            _lblStatus = DialogLayout.Sub("");
+            _lblStatus.AutoEllipsis = false;
+
+            progress.Controls.Add(_bar, 0, 0);
+            progress.Controls.Add(DialogLayout.Spacer(8), 0, 1);
+            progress.Controls.Add(_lblStatus, 0, 2);
+
+            DialogLayout.Add(root, progress, 8 + 8 + statusH);
+
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
 
             // ---------- 按钮 ----------
-            int btnY = ClientSize.Height - 58;
-
             _btnNow = new UiButton();
             _btnNow.Text = "立即更新";
             _btnNow.Style = UiButtonStyle.Primary;
-            _btnNow.Size = new Size(112, 36);
-            _btnNow.Location = new Point(ClientSize.Width - Pad - 112, btnY);
+            _btnNow.Size = new Size(112, DialogLayout.BtnH);
             _btnNow.Click += delegate { StartUpdate(); };
-            Controls.Add(_btnNow);
 
             _btnLater = new UiButton();
             _btnLater.Text = "稍后再说";
             _btnLater.Style = UiButtonStyle.Secondary;
-            _btnLater.Size = new Size(100, 36);
-            _btnLater.Location = new Point(ClientSize.Width - Pad - 112 - 8 - 100, btnY);
+            _btnLater.Size = new Size(100, DialogLayout.BtnH);
             _btnLater.Click += delegate
             {
                 if (_busy) return;      // 下载中不让关，避免留下半个包
                 Close();
             };
-            Controls.Add(_btnLater);
+
+            DialogLayout.Add(root, DialogLayout.Footer(_btnLater, _btnNow), DialogLayout.BtnH);
 
             AcceptButton = _btnNow;
         }

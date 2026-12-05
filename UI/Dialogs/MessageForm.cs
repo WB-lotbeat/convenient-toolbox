@@ -14,22 +14,7 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class MessageForm : UiDialogForm
     {
-        private const int Pad = 24;
-        private const int BtnH = 56;
         private DialogResult _result = DialogResult.Cancel;
-
-        /// <summary>
-        /// 按钮宽度按文字算。
-        /// 【为什么不能写死 104】"我已保存，开始更新" 这种 8 个字的确认按钮，
-        /// 写死 104 会被切掉一半 —— 而这句话恰好是整个更新流程里最重要的那句承诺。
-        /// </summary>
-        private static int ButtonWidth(string text, int min)
-        {
-            if (string.IsNullOrEmpty(text)) return min;
-
-            int w = TextRenderer.MeasureText(text, Theme.Body).Width + 30;
-            return w < min ? min : w;
-        }
 
         public DialogResult Result
         {
@@ -38,72 +23,85 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private MessageForm(string title, string message, string okText, string cancelText)
         {
-            int width = 540;
-
             // 【顺序很重要】先算按钮宽度 → 再定窗口宽度 → 最后按这个宽度测量文字。
             // 反过来的话（先量文字、后加宽窗口）会出现"窗口宽了但文字区还是窄的"，
             // 右边空一大块，长句还在不该断的地方断行。
-            int okW = ButtonWidth(okText, 104);
-            int cancelW = string.IsNullOrEmpty(cancelText) ? 0 : ButtonWidth(cancelText, 104);
+            int okW = DialogLayout.ButtonWidth(okText, 104);
+            int cancelW = string.IsNullOrEmpty(cancelText) ? 0 : DialogLayout.ButtonWidth(cancelText, 104);
 
-            int btnNeed = Pad * 2 + okW + (cancelW > 0 ? cancelW + 8 : 0);
+            int width = 540;
+            int btnNeed = DialogLayout.PadX * 2 + okW + (cancelW > 0 ? cancelW + 12 : 0) + 2;
             if (btnNeed > width) width = btnNeed;
 
-            int textWidth = width - Pad * 2 - 2;
+            // 窗口有 1px 描边内缩，两侧再各留一个 PadX
+            int textWidth = width - 2 - DialogLayout.PadX * 2;
 
             // 按实际文字行数算高度，避免固定高度导致文字被切掉或留一大片空白
             Size measured = TextRenderer.MeasureText(message, Theme.Body,
                 new Size(textWidth, int.MaxValue), TextFormatFlags.WordBreak);
 
-            int height = 64 + measured.Height + 28 + BtnH;
+            int bodyH = measured.Height + 4;
 
-            ClientSize = new Size(width, height);
+            // 固定部分：上内边距 + 标题 + 标题下间距 + 正文下间距 + 按钮 + 下内边距 + 描边
+            int height = DialogLayout.PadY + DialogLayout.TitleH + DialogLayout.GapLg
+                       + bodyH + 20 + DialogLayout.BtnH + DialogLayout.PadY + 2;
 
-            Label lblTitle = new Label();
-            lblTitle.Text = title;
-            lblTitle.Font = Theme.H2;
-            lblTitle.ForeColor = Theme.Text;
-            lblTitle.AutoSize = false;
-            lblTitle.Location = new Point(Pad, 22);
-            lblTitle.Size = new Size(textWidth, 28);
-            lblTitle.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(lblTitle);
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
+
+            DialogLayout.Add(root, DialogLayout.Header(title, null, this), DialogLayout.TitleH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
+
+            // 正文放进可滚动面板：更新确认那种"列 8 个文档 + 三条编号说明"的长文案，
+            // 在小屏上会被 Fit() 压高度 —— 压的是这个面板，不是底部按钮。
+            Panel body = new Panel();
+            body.Dock = DockStyle.Fill;
+            body.BackColor = Color.White;
+            body.AutoScroll = true;
+            body.Margin = new Padding(0);
 
             Label lblMsg = new Label();
             lblMsg.Text = message;
             lblMsg.Font = Theme.Body;
             lblMsg.ForeColor = Theme.TextSecondary;
             lblMsg.AutoSize = false;
-            lblMsg.Location = new Point(Pad, 60);
-            lblMsg.Size = new Size(textWidth, measured.Height + 6);
-            Controls.Add(lblMsg);
+            lblMsg.Dock = DockStyle.Top;
+            lblMsg.Height = bodyH;
+            lblMsg.TextAlign = ContentAlignment.TopLeft;
+            lblMsg.AutoEllipsis = false;
+            lblMsg.Margin = new Padding(0);
+            body.Controls.Add(lblMsg);
+
+            DialogLayout.AddFill(root, body);
+            DialogLayout.Add(root, DialogLayout.Spacer(20), 20);
 
             UiButton btnOk = new UiButton();
             btnOk.Text = okText;
             btnOk.Style = UiButtonStyle.Primary;
-            btnOk.Size = new Size(okW, 36);
-            btnOk.Location = new Point(ClientSize.Width - Pad - okW, ClientSize.Height - 56);
+            btnOk.Size = new Size(okW, DialogLayout.BtnH);
             btnOk.Click += delegate
             {
                 _result = DialogResult.OK;
                 Close();
             };
-            Controls.Add(btnOk);
 
+            UiButton btnCancel = null;
             if (!string.IsNullOrEmpty(cancelText))
             {
-                UiButton btnCancel = new UiButton();
+                btnCancel = new UiButton();
                 btnCancel.Text = cancelText;
                 btnCancel.Style = UiButtonStyle.Secondary;
-                btnCancel.Size = new Size(cancelW, 36);
-                btnCancel.Location = new Point(ClientSize.Width - Pad - okW - 8 - cancelW, ClientSize.Height - 56);
+                btnCancel.Size = new Size(cancelW, DialogLayout.BtnH);
                 btnCancel.Click += delegate
                 {
                     _result = DialogResult.Cancel;
                     Close();
                 };
-                Controls.Add(btnCancel);
             }
+
+            // 左"取消"右"确定"：Windows 习惯，也是"默认动作在右下"的手感
+            DialogLayout.Add(root, btnCancel == null
+                ? DialogLayout.Footer(btnOk)
+                : DialogLayout.Footer(btnCancel, btnOk), DialogLayout.BtnH);
 
             AcceptButton = btnOk;
         }

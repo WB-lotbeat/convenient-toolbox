@@ -5,7 +5,7 @@ using System.Windows.Forms;
 namespace ConvenientToolbox.UI.Controls
 {
     /// <summary>
-    /// 页面标题区背景：一条从左到右渐隐的淡蓝色光带。
+    /// 页面标题区背景：一条从左到右渐隐的淡黄光带。
     ///
     /// 【为什么要它】页面背景是统一的浅灰白，如果标题区也是同样的灰白，
     /// 整块区域会显得"没有起点"。加一条极淡的品牌色渐变后，
@@ -33,9 +33,10 @@ namespace ConvenientToolbox.UI.Controls
             Rectangle r = ClientRectangle;
             if (r.Width <= 0 || r.Height <= 0) return;
 
-            // 左端淡蓝 → 右端回归页面底色；用三色渐变，收尾更自然
-            Color left = Color.FromArgb(233, 240, 253);
-            Color mid = Color.FromArgb(240, 244, 251);
+            // 左端淡黄 → 右端回归页面底色；用三色渐变，收尾更自然。
+            // 跟着主色换（原来是淡蓝）：光带如果还是蓝的，和黄色按钮就不像一套东西了。
+            Color left = Color.FromArgb(255, 248, 222);
+            Color mid = Color.FromArgb(255, 252, 240);
             Color right = Theme.AppBg;
 
             using (LinearGradientBrush lb = new LinearGradientBrush(

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Text;
 using System.Windows.Forms;
 using ConvenientToolbox.Addin;
@@ -94,7 +95,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             BackColor = Theme.AppBg;
             Font = Theme.Body;
             DoubleBuffered = true;
-            Padding = new Padding(22, 14, 22, 8);
+            Padding = new Padding(PageLayout.PadX, PageLayout.PadY, PageLayout.PadX, PageLayout.PadBottom);
 
             BuildUi();
             ResetLegalTypes();       // 尚未检查时，合法类型 = 「合法零件类型」清单全文
@@ -120,22 +121,31 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             root.Dock = DockStyle.Fill;
             root.BackColor = Theme.AppBg;
             root.ColumnCount = 1;
-            root.RowCount = 6;
+            root.RowCount = 8;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));   // 标题
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));  // 文档卡
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));   // 统计卡
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));  // 操作区
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // 清单
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));   // 状态栏
+
+            // 【每一行的职责】页头一句话 → 我在操作谁 → 整体什么状况 → 我能做什么
+            // → 明细（含筛选与批量写回）→ 结果。
+            // 行高全部按内容算死，只有「明细」是 Percent —— 窗口变大变小时，
+            // 长大的永远是表格，不会把按钮挤出窗口。
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));     // 页头：一行说明
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));     // 我在操作谁
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 10));     // 空气
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));     // 整体状况（概览带）
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));     // 空气
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));     // 我能做什么（工具条）
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));     // 明细
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, PageLayout.BarH));   // 状态栏
             Controls.Add(root);
 
             root.Controls.Add(BuildHeader(), 0, 0);
             root.Controls.Add(BuildDocCard(), 0, 1);
-            root.Controls.Add(BuildStats(), 0, 2);
-            root.Controls.Add(BuildActions(), 0, 3);
-            root.Controls.Add(BuildListCard(), 0, 4);
-            root.Controls.Add(BuildStatusBar(), 0, 5);
+            root.Controls.Add(PageLayout.Spacer(10), 0, 2);
+            root.Controls.Add(BuildStats(), 0, 3);
+            root.Controls.Add(PageLayout.Spacer(12), 0, 4);
+            root.Controls.Add(BuildToolbar(), 0, 5);
+            root.Controls.Add(BuildListCard(), 0, 6);
+            root.Controls.Add(BuildStatusBar(), 0, 7);
         }
 
         /// <summary>1. 标题区</summary>
@@ -146,7 +156,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             t.BackColor = Theme.AppBg;
             t.ColumnCount = 2;
             t.RowCount = 1;
-            t.Margin = new Padding(0, 0, 0, 4);
+            t.Margin = new Padding(0);
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
 
@@ -154,29 +164,22 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             left.Dock = DockStyle.Fill;
             left.BackColor = Theme.AppBg;
 
-            Label title = new Label();
-            title.Text = "配置整理";
-            title.Font = Theme.H1;
-            title.ForeColor = Theme.Text;
-            title.AutoSize = true;
-            title.BackColor = Color.Transparent;   // 透出下面的光带
-            title.Location = new Point(0, 0);
-            left.Controls.Add(title);
-
+            // 【不再有页面大标题】窗口标题栏已经写着「配置整理」，页面里再来一个 15pt
+            // 标题只是把同一句话说第二遍，还白占 26px。现在页面第一眼就是"这个功能干什么"。
             Label sub = new Label();
             sub.Text = "递归检查装配体全部零部件，按【零件类型】写入属性并生成同名配置";
             sub.Font = Theme.Body;
             sub.ForeColor = Theme.TextSecondary;
             sub.AutoSize = true;
             sub.BackColor = Color.Transparent;
-            sub.Location = new Point(2, 30);
+            sub.Location = new Point(0, 8);
             left.Controls.Add(sub);
 
             UiButton btnRefresh = new UiButton();
             btnRefresh.Text = "重新读取";
             btnRefresh.Style = UiButtonStyle.Ghost;
             btnRefresh.Dock = DockStyle.Fill;
-            btnRefresh.Margin = new Padding(0, 2, 0, 14);
+            btnRefresh.Margin = new Padding(0);   // 行高 36 = 按钮高，不用再凑留白
             btnRefresh.Click += delegate { RefreshDocument(); };
 
             t.Controls.Add(left, 0, 0);
@@ -189,8 +192,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 12);
-            card.Padding = new Padding(18, 12, 18, 12);
+            PageLayout.Card(card, true);   // 行高里已经含间距，卡片本身不再留 12
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -239,12 +241,16 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         /// <summary>3. 统计卡：五个关键数字，点一下就能筛</summary>
         private Control BuildStats()
         {
+            // 【为什么从"五张大卡"改成"一条概览带"】
+            //   原来五张 78 高的卡竖着排，光这一块就吃掉 96px，而它们只是五个数字。
+            //   同一组事实摊成一条更省地方，也更容易横向扫读。
+            //   点击行为完全保留：点哪个格子就筛哪一类。
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
-            t.BackColor = Theme.AppBg;   // 统计卡直接放在页面底色上
+            t.BackColor = Theme.AppBg;
             t.ColumnCount = 5;
             t.RowCount = 1;
-            t.Margin = new Padding(0, 0, 0, 12);
+            t.Margin = new Padding(0);
 
             for (int i = 0; i < 5; i++)
             {
@@ -255,7 +261,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             _cardClassified = MakeStat("已归类", Theme.Success);
             _cardNoType = MakeStat("未填写类型", Theme.Warning);
             _cardUnknown = MakeStat("类型异常", Theme.Danger);
-            _cardAsm = MakeStat("子装配体", Theme.Info);
+            _cardAsm = MakeStat("子装配体", Theme.Info, true);   // 最后一格不留右边距
 
             _cardClassified.Click += delegate { SetFilter(PartTypeCatalog.All); };
             _cardNoType.Click += delegate { SetFilter(PartTypeCatalog.NoType); };
@@ -277,256 +283,181 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
         private StatCard MakeStat(string caption, Color accent)
         {
+            return MakeStat(caption, accent, false);
+        }
+
+        /// <summary>最后一格不留右边距：否则第五张卡比上下两张缩进 10px</summary>
+        private StatCard MakeStat(string caption, Color accent, bool last)
+        {
             StatCard c = new StatCard();
             c.Caption = caption;
             c.Accent = accent;
             c.Value = "0";
+            c.Compact = true;                  // 概览带的紧凑形态：标签在上、数字在下，高 56
             c.Dock = DockStyle.Fill;
-            c.Margin = new Padding(0, 0, 10, 0);
+            c.Margin = new Padding(0, 0, last ? 0 : 10, 0);
             return c;
         }
 
         /// <summary>4. 操作区：检查 / 合法类型 / 生成 + 搜索 + 筛选 + 写入</summary>
-        private Control BuildActions()
+        /// <summary>
+        /// 工具条：三个操作按钮 + 搜索。
+        /// 不套卡片 —— 它是一条工具栏，浮在页面底色上就够，多一层白框只是多一层噪音。
+        /// </summary>
+        private Control BuildToolbar()
         {
-            UiCard card = new UiCard();
-            card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 12);
-            card.Padding = new Padding(16, 10, 16, 8);
-
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 1;
-            t.RowCount = 3;
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+            t.BackColor = Theme.AppBg;
+            t.ColumnCount = 5;
+            t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 136));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            // ---- 第一行：主操作按钮 + 搜索框 ----
-            TableLayoutPanel row1 = new TableLayoutPanel();
-            row1.Dock = DockStyle.Fill;
-            row1.BackColor = Color.White;
-            row1.ColumnCount = 2;
-            row1.RowCount = 1;
-            row1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            row1.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236));
-
-            FlowLayoutPanel btnFlow = new FlowLayoutPanel();
-            btnFlow.Dock = DockStyle.Fill;
-            btnFlow.BackColor = Color.White;
-            btnFlow.WrapContents = false;
-            btnFlow.FlowDirection = FlowDirection.LeftToRight;
 
             _btnScan = new UiButton();
             _btnScan.Text = "一键检查零件类型";
             _btnScan.Style = UiButtonStyle.Primary;
-            _btnScan.Size = new Size(158, 34);
-            _btnScan.Margin = new Padding(0, 2, 8, 0);
+            _btnScan.Size = new Size(158, PageLayout.BtnH);
+            _btnScan.Anchor = AnchorStyles.Left;
+            _btnScan.Margin = new Padding(0, 0, 10, 0);
             _btnScan.Click += delegate { RunScan(); };
 
             _btnWhitelist = new UiButton();
             _btnWhitelist.Text = "合法零件类型";
             _btnWhitelist.Style = UiButtonStyle.Secondary;
-            _btnWhitelist.Size = new Size(132, 34);
-            _btnWhitelist.Margin = new Padding(0, 2, 8, 0);
+            _btnWhitelist.Size = new Size(132, PageLayout.BtnH);
+            _btnWhitelist.Anchor = AnchorStyles.Left;
+            _btnWhitelist.Margin = new Padding(0, 0, 10, 0);
             _btnWhitelist.Click += delegate { OpenWhitelist(); };
 
             _btnGenerate = new UiButton();
             _btnGenerate.Text = "一键生成配置";
             _btnGenerate.Style = UiButtonStyle.Secondary;
-            _btnGenerate.Size = new Size(126, 34);
-            _btnGenerate.Margin = new Padding(0, 2, 8, 0);
+            _btnGenerate.Size = new Size(126, PageLayout.BtnH);
+            _btnGenerate.Anchor = AnchorStyles.Left;
+            _btnGenerate.Margin = new Padding(0, 0, 10, 0);
             _btnGenerate.Click += delegate { GenerateConfigs(); };
 
             _btnCancel = new UiButton();
             _btnCancel.Text = "停止";
             _btnCancel.Style = UiButtonStyle.Ghost;
-            _btnCancel.Size = new Size(64, 34);
-            _btnCancel.Margin = new Padding(0, 2, 0, 0);
+            _btnCancel.Size = new Size(64, PageLayout.BtnH);
+            _btnCancel.Anchor = AnchorStyles.Left;
+            _btnCancel.Margin = new Padding(0);
             _btnCancel.Visible = false;
             _btnCancel.Click += delegate { _cancelRequested = true; };
 
-            btnFlow.Controls.Add(_btnScan);
-            btnFlow.Controls.Add(_btnWhitelist);
-            btnFlow.Controls.Add(_btnGenerate);
-            btnFlow.Controls.Add(_btnCancel);
+            // ---- 搜索：右对齐，圆角自绘边框 ----
+            // 【为什么自己画】TextBox 的 FixedSingle 是直角细边框，和整页的圆角是两套语言；
+            // 换成 BorderStyle.None + 一个画圆角的底板，视觉上才连得上。
+            Panel searchBox = new Panel();
+            searchBox.Width = 250;
+            searchBox.Height = 30;
+            searchBox.Anchor = AnchorStyles.Right;
+            searchBox.BackColor = Color.White;
+            searchBox.Margin = new Padding(0);
+            searchBox.Paint += delegate (object s, PaintEventArgs pe)
+            {
+                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle rr = new Rectangle(0, 0, searchBox.Width - 1, searchBox.Height - 1);
 
-            Panel searchHost = new Panel();
-            searchHost.Dock = DockStyle.Fill;
-            searchHost.BackColor = Color.White;
-
-            Label lblSearch = new Label();
-            lblSearch.Text = "搜索";
-            lblSearch.Font = Theme.Small;
-            lblSearch.ForeColor = Theme.TextSecondary;
-            lblSearch.AutoSize = false;
-            lblSearch.Dock = DockStyle.Left;
-            lblSearch.Width = 34;
-            lblSearch.TextAlign = ContentAlignment.MiddleLeft;
+                using (GraphicsPath path = Theme.RoundedRect(rr, 8))
+                {
+                    using (SolidBrush b = new SolidBrush(Color.White))
+                    {
+                        pe.Graphics.FillPath(b, path);
+                    }
+                    using (Pen pen = new Pen(Theme.Border))
+                    {
+                        pe.Graphics.DrawPath(pen, path);
+                    }
+                }
+            };
 
             _txtSearch = new TextBox();
-            _txtSearch.Dock = DockStyle.Fill;
+            _txtSearch.BorderStyle = BorderStyle.None;
             _txtSearch.Font = Theme.Body;
-            _txtSearch.BorderStyle = BorderStyle.FixedSingle;
+            _txtSearch.BackColor = Color.White;
+            _txtSearch.Location = new Point(12, 7);
+            _txtSearch.Width = 224;
+
+            Label lblSearchHint = new Label();
+            lblSearchHint.Text = "搜索名称 / 类型 / 路径";
+            lblSearchHint.Font = Theme.Small;
+            lblSearchHint.ForeColor = Theme.TextMuted;
+            lblSearchHint.BackColor = Color.White;
+            lblSearchHint.AutoSize = false;
+            lblSearchHint.Location = new Point(12, 8);
+            lblSearchHint.Size = new Size(224, 16);
+            lblSearchHint.Cursor = Cursors.IBeam;
+            lblSearchHint.Click += delegate { _txtSearch.Focus(); };
+
             _txtSearch.TextChanged += delegate
             {
                 _keyword = _txtSearch.Text;
+                lblSearchHint.Visible = _txtSearch.Text.Length == 0;
                 ApplyFilter();
             };
 
-            Panel searchBox = new Panel();
-            searchBox.Dock = DockStyle.Fill;
-            searchBox.BackColor = Color.White;
-            searchBox.Padding = new Padding(0, 8, 0, 8);
+            searchBox.Controls.Add(lblSearchHint);
             searchBox.Controls.Add(_txtSearch);
-            searchBox.Controls.Add(lblSearch);
 
-            searchHost.Controls.Add(searchBox);
+            t.Controls.Add(_btnScan, 0, 0);
+            t.Controls.Add(_btnWhitelist, 1, 0);
+            t.Controls.Add(_btnGenerate, 2, 0);
+            t.Controls.Add(_btnCancel, 3, 0);
+            t.Controls.Add(searchBox, 4, 0);
 
-            row1.Controls.Add(btnFlow, 0, 0);
-            row1.Controls.Add(searchHost, 1, 0);
+            return t;
+        }
 
-            // ---- 第二行：筛选胶囊 ----
-            Panel row2 = new Panel();
-            row2.Dock = DockStyle.Fill;
-            row2.BackColor = Color.White;
+        /// <summary>5. 清单区：表头 + 表格 + 空状态提示</summary>
+        /// <summary>
+        /// 明细卡：标题 + 筛选 + 表格 + 批量写回。
+        /// 【为什么筛选和批量条都在这一张卡里】
+        ///   筛选筛的就是这张表，批量条改的就是表里选中的行 —— 它们作用于同一个对象，
+        ///   就该待在同一个容器里。原来这两样都塞在"操作卡"里，离表格隔了半屏。
+        /// </summary>
+        private Control BuildListCard()
+        {
+            UiCard card = new UiCard();
+            card.Dock = DockStyle.Fill;
+            PageLayout.Card(card, true);
 
-            Label lblFilter = new Label();
-            lblFilter.Text = "筛选";
-            lblFilter.Font = Theme.Small;
-            lblFilter.ForeColor = Theme.TextSecondary;
-            lblFilter.AutoSize = false;
-            lblFilter.Dock = DockStyle.Left;
-            lblFilter.Width = 34;
-            lblFilter.TextAlign = ContentAlignment.MiddleLeft;
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.BackColor = Color.White;
+            t.ColumnCount = 1;
+            t.RowCount = 4;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));    // 标题 + 计数
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));    // 筛选胶囊（28 高、每行占 32，最多两行）
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // 表格（唯一吃剩余空间的行）
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));    // 批量写回
 
-            _chipPanel = new FlowLayoutPanel();
-            _chipPanel.Dock = DockStyle.Fill;
-            _chipPanel.BackColor = Color.White;
-            _chipPanel.WrapContents = true;      // 类型多了自动换行，不会被裁掉
-            _chipPanel.AutoScroll = false;
-            _chipPanel.FlowDirection = FlowDirection.LeftToRight;
-
-            row2.Controls.Add(_chipPanel);
-            row2.Controls.Add(lblFilter);
-
-            // ---- 第三行：就地修改 + 批量写入 ----
-            // 左右两栏用表格切分，而不是一条 FlowLayoutPanel 平铺：
-            // 控件多了以后 FlowLayout 会互相挤压、右边界被裁掉，表格不会。
-            TableLayoutPanel row3 = new TableLayoutPanel();
-            row3.Dock = DockStyle.Fill;
-            row3.BackColor = Color.White;
-            row3.ColumnCount = 2;
-            row3.RowCount = 1;
-            row3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
-            row3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
-
-            // —— 左栏：改完清单后一次性写入 ——
-            FlowLayoutPanel editFlow = new FlowLayoutPanel();
-            editFlow.Dock = DockStyle.Fill;
-            editFlow.BackColor = Color.White;
-            editFlow.WrapContents = false;
-            editFlow.FlowDirection = FlowDirection.LeftToRight;
-
-            _btnSaveEdits = new UiButton();
-            _btnSaveEdits.Text = "写入修改";
-            _btnSaveEdits.Style = UiButtonStyle.Primary;
-            _btnSaveEdits.Size = new Size(120, 32);
-            _btnSaveEdits.Margin = new Padding(0, 5, 8, 0);
-            _btnSaveEdits.Enabled = false;
-            _btnSaveEdits.Click += delegate { WritePending(); };
-
-            _btnRevert = new UiButton();
-            _btnRevert.Text = "撤销";
-            _btnRevert.Style = UiButtonStyle.Ghost;
-            _btnRevert.Size = new Size(60, 32);
-            _btnRevert.Margin = new Padding(0, 5, 8, 0);
-            _btnRevert.Enabled = false;
-            _btnRevert.Click += delegate { RevertEdits(); };
-
-            Label lblEditTip = new Label();
-            lblEditTip.Text = "双击「零件类型」单元格可直接改";
-            lblEditTip.Font = Theme.Small;
-            lblEditTip.ForeColor = Theme.TextMuted;
-            lblEditTip.AutoSize = true;
-            lblEditTip.Margin = new Padding(0, 12, 0, 0);
-
-            editFlow.Controls.Add(_btnSaveEdits);
-            editFlow.Controls.Add(_btnRevert);
-            editFlow.Controls.Add(lblEditTip);
-
-            // —— 右栏：把选中的零件统一刷成某一类 ——
-            FlowLayoutPanel writeFlow = new FlowLayoutPanel();
-            writeFlow.Dock = DockStyle.Fill;
-            writeFlow.BackColor = Color.White;
-            writeFlow.WrapContents = false;
-            writeFlow.FlowDirection = FlowDirection.LeftToRight;
-
-            Label lblWrite = new Label();
-            lblWrite.Text = "选中的零件写成：";
-            lblWrite.Font = Theme.Body;
-            lblWrite.ForeColor = Theme.TextSecondary;
-            lblWrite.AutoSize = true;
-            lblWrite.Margin = new Padding(0, 12, 8, 0);
-
-            _cmbType = new ComboBox();
-            // DropDown（不是 DropDownList）：既能从白名单里选，也能**直接输入新类型**。
-            // 用户要求"可以自己规定写入什么样的零件属性，而不是固定那 4 个"。
-            _cmbType.DropDownStyle = ComboBoxStyle.DropDown;
-            _cmbType.FlatStyle = FlatStyle.Flat;
-            _cmbType.Font = Theme.Body;
-            _cmbType.Width = 124;
-            _cmbType.Margin = new Padding(0, 8, 8, 0);
-            _cmbType.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-            _cmbType.AutoCompleteSource = AutoCompleteSource.ListItems;
-
-            _btnWrite = new UiButton();
-            _btnWrite.Text = "写入";
-            _btnWrite.Style = UiButtonStyle.Secondary;
-            _btnWrite.Size = new Size(84, 32);
-            _btnWrite.Margin = new Padding(0, 5, 8, 0);
-            _btnWrite.Click += delegate { WriteSelected(); };
-
-            Label lblTip = new Label();
-            lblTip.Text = "Ctrl / Shift 多选";
-            lblTip.Font = Theme.Small;
-            lblTip.ForeColor = Theme.TextMuted;
-            lblTip.AutoSize = true;
-            lblTip.Margin = new Padding(0, 12, 0, 0);
-
-            writeFlow.Controls.Add(lblWrite);
-            writeFlow.Controls.Add(_cmbType);
-            writeFlow.Controls.Add(_btnWrite);
-            writeFlow.Controls.Add(lblTip);
-
-            row3.Controls.Add(editFlow, 0, 0);
-            row3.Controls.Add(writeFlow, 1, 0);
-
-            t.Controls.Add(row1, 0, 0);
-            t.Controls.Add(row2, 0, 1);
-            t.Controls.Add(row3, 0, 2);
+            t.Controls.Add(BuildListHead(), 0, 0);
+            t.Controls.Add(BuildFilterRow(), 0, 1);
+            t.Controls.Add(BuildGridHost(), 0, 2);
+            t.Controls.Add(BuildBulkBar(), 0, 3);
 
             card.Controls.Add(t);
             return card;
         }
 
-        /// <summary>5. 清单区：表头 + 表格 + 空状态提示</summary>
-        private Control BuildListCard()
+        /// <summary>明细卡标题行：左边标题，右边"显示 X / 共 Y"</summary>
+        private Control BuildListHead()
         {
-            UiCard card = new UiCard();
-            card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 8);
-            card.Padding = new Padding(14, 8, 14, 10);
-
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
             t.BackColor = Color.White;
             t.ColumnCount = 2;
-            t.RowCount = 2;
+            t.RowCount = 1;
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             Label title = new Label();
@@ -544,6 +475,46 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             _footer.Dock = DockStyle.Fill;
             _footer.TextAlign = ContentAlignment.MiddleRight;
 
+            t.Controls.Add(title, 0, 0);
+            t.Controls.Add(_footer, 1, 0);
+            return t;
+        }
+
+        /// <summary>筛选行：一颗"筛选"标签 + 一排胶囊（类型多了自动换行）</summary>
+        private Control BuildFilterRow()
+        {
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.BackColor = Color.White;
+            t.ColumnCount = 2;
+            t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            Label lblFilter = new Label();
+            lblFilter.Text = "筛选";
+            lblFilter.Font = Theme.Small;
+            lblFilter.ForeColor = Theme.TextMuted;
+            lblFilter.AutoSize = false;
+            lblFilter.Dock = DockStyle.Fill;
+            lblFilter.TextAlign = ContentAlignment.MiddleLeft;
+
+            _chipPanel = new FlowLayoutPanel();
+            _chipPanel.Dock = DockStyle.Fill;
+            _chipPanel.BackColor = Color.White;
+            _chipPanel.WrapContents = true;      // 类型多了自动换行，不会被裁掉
+            _chipPanel.AutoScroll = false;
+            _chipPanel.FlowDirection = FlowDirection.LeftToRight;
+
+            t.Controls.Add(lblFilter, 0, 0);
+            t.Controls.Add(_chipPanel, 1, 0);
+            return t;
+        }
+
+        /// <summary>表格宿主：表格 + 空状态（空状态盖在上面，有数据时隐藏）</summary>
+        private Control BuildGridHost()
+        {
             _grid = BuildGrid();
 
             _empty = new Label();
@@ -554,20 +525,134 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             _empty.Dock = DockStyle.Fill;
             _empty.TextAlign = ContentAlignment.MiddleCenter;
 
-            Panel gridHost = new Panel();
-            gridHost.Dock = DockStyle.Fill;
-            gridHost.BackColor = Color.White;
-            gridHost.Controls.Add(_grid);
-            gridHost.Controls.Add(_empty);
+            Panel host = new Panel();
+            host.Dock = DockStyle.Fill;
+            host.BackColor = Color.White;
+            host.Controls.Add(_grid);
+            host.Controls.Add(_empty);
             _empty.BringToFront();
 
-            t.Controls.Add(title, 0, 0);
-            t.Controls.Add(_footer, 1, 0);
-            t.Controls.Add(gridHost, 0, 1);
-            t.SetColumnSpan(gridHost, 2);
+            return host;
+        }
 
-            card.Controls.Add(t);
-            return card;
+        /// <summary>
+        /// 批量写回条：左边"改完写盘"，右边"把选中的统一刷成某一类"。
+        /// 贴在表格底部 —— 它作用于表里选中的行，离表格越近越讲得通。
+        /// </summary>
+        private Control BuildBulkBar()
+        {
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.BackColor = Color.White;
+            t.ColumnCount = 2;
+            t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 430));
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            t.Paint += delegate (object s, PaintEventArgs pe)
+            {
+                // 顶边一条 1px 线：和表格分开，但不必再多套一层卡片
+                using (Pen pen = new Pen(Theme.Border))
+                {
+                    pe.Graphics.DrawLine(pen, 0, 0, t.Width, 0);
+                }
+            };
+
+            // ---- 左：改完清单后一次性写入 ----
+            TableLayoutPanel left = new TableLayoutPanel();
+            left.Dock = DockStyle.Fill;
+            left.BackColor = Color.White;
+            left.ColumnCount = 3;
+            left.RowCount = 1;
+            left.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
+            left.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+            left.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            _btnSaveEdits = new UiButton();
+            _btnSaveEdits.Text = "写入修改";
+            _btnSaveEdits.Style = UiButtonStyle.Primary;
+            _btnSaveEdits.Size = new Size(120, 32);
+            _btnSaveEdits.Anchor = AnchorStyles.Left;
+            _btnSaveEdits.Margin = new Padding(0, 0, 8, 0);
+            _btnSaveEdits.Enabled = false;
+            _btnSaveEdits.Click += delegate { WritePending(); };
+
+            _btnRevert = new UiButton();
+            _btnRevert.Text = "撤销";
+            _btnRevert.Style = UiButtonStyle.Ghost;
+            _btnRevert.Size = new Size(60, 32);
+            _btnRevert.Anchor = AnchorStyles.Left;
+            _btnRevert.Margin = new Padding(0, 0, 8, 0);
+            _btnRevert.Enabled = false;
+            _btnRevert.Click += delegate { RevertEdits(); };
+
+            Label lblEditTip = new Label();
+            lblEditTip.Text = "双击「零件类型」单元格可直接改";
+            lblEditTip.Font = Theme.Small;
+            lblEditTip.ForeColor = Theme.TextMuted;
+            lblEditTip.Dock = DockStyle.Fill;
+            lblEditTip.TextAlign = ContentAlignment.MiddleLeft;
+
+            left.Controls.Add(_btnSaveEdits, 0, 0);
+            left.Controls.Add(_btnRevert, 1, 0);
+            left.Controls.Add(lblEditTip, 2, 0);
+
+            // ---- 右：把选中的零件统一刷成某一类 ----
+            TableLayoutPanel right = new TableLayoutPanel();
+            right.Dock = DockStyle.Fill;
+            right.BackColor = Color.White;
+            right.ColumnCount = 4;
+            right.RowCount = 1;
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112));
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            Label lblWrite = new Label();
+            lblWrite.Text = "选中的写成：";
+            lblWrite.Font = Theme.Body;
+            lblWrite.ForeColor = Theme.TextSecondary;
+            lblWrite.Dock = DockStyle.Fill;
+            lblWrite.TextAlign = ContentAlignment.MiddleLeft;
+
+            _cmbType = new ComboBox();
+            // DropDown（不是 DropDownList）：既能从白名单里选，也能**直接输入新类型**。
+            // 用户要求"可以自己规定写入什么样的零件属性，而不是固定那 4 个"。
+            _cmbType.DropDownStyle = ComboBoxStyle.DropDown;
+            _cmbType.FlatStyle = FlatStyle.Flat;
+            _cmbType.Font = Theme.Body;
+            _cmbType.Width = 124;
+            _cmbType.Anchor = AnchorStyles.Left;
+            _cmbType.Margin = new Padding(0, 0, 8, 0);
+            _cmbType.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            _cmbType.AutoCompleteSource = AutoCompleteSource.ListItems;
+
+            _btnWrite = new UiButton();
+            _btnWrite.Text = "写入";
+            _btnWrite.Style = UiButtonStyle.Secondary;
+            _btnWrite.Size = new Size(84, 32);
+            _btnWrite.Anchor = AnchorStyles.Left;
+            _btnWrite.Margin = new Padding(0, 0, 8, 0);
+            _btnWrite.Click += delegate { WriteSelected(); };
+
+            Label lblTip = new Label();
+            lblTip.Text = "Ctrl / Shift 多选";
+            lblTip.Font = Theme.Small;
+            lblTip.ForeColor = Theme.TextMuted;
+            lblTip.Dock = DockStyle.Fill;
+            lblTip.TextAlign = ContentAlignment.MiddleLeft;
+
+            right.Controls.Add(lblWrite, 0, 0);
+            right.Controls.Add(_cmbType, 1, 0);
+            right.Controls.Add(_btnWrite, 2, 0);
+            right.Controls.Add(lblTip, 3, 0);
+
+            t.Controls.Add(left, 0, 0);
+            t.Controls.Add(right, 1, 0);
+
+            return t;
         }
 
         private DataGridView BuildGrid()
@@ -748,7 +833,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             if (r.IsDirty)
             {
                 cell.Style.Font = Theme.BodyBold;
-                cell.Style.ForeColor = Theme.Primary;
+                // 底色已经是淡黄了，文字再用黄就糊成一片 —— 用粗体 + 深色来强调"改过没写"
+                cell.Style.ForeColor = Theme.Text;
                 row.DefaultCellStyle.BackColor = Theme.PrimarySoft;
                 cell.ToolTipText = "已改，还没写入。原值：" + DisplayOf(r.DisplayType);
                 return;
@@ -968,35 +1054,17 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         /// <summary>6. 底部状态栏：进度条 + 文字</summary>
         private Control BuildStatusBar()
         {
-            Panel p = new Panel();
-            p.Dock = DockStyle.Fill;
-            p.BackColor = Theme.AppBg;
-
-            // 进度条单独放一个左侧小面板里。
-            // 不要直接把进度条叠在 Label 上——Label 是实心的，会把它整个盖住。
-            Panel barHost = new Panel();
-            barHost.Dock = DockStyle.Left;
-            barHost.Width = 176;
-            barHost.BackColor = Theme.AppBg;
-
             _bar = new UiProgressBar();
             _bar.Value = 0;
-            _bar.Location = new Point(0, 13);
-            _bar.Size = new Size(160, 8);
-            barHost.Controls.Add(_bar);
+            _bar.Width = 160;
+            _bar.Height = 8;
 
             _status = new Label();
             _status.Text = "就绪。";
             _status.Font = Theme.Small;
             _status.ForeColor = Theme.TextSecondary;
-            _status.Dock = DockStyle.Fill;
-            _status.TextAlign = ContentAlignment.MiddleLeft;
-            _status.AutoEllipsis = true;
 
-            // 先加 Fill，再加 Left，这样 Left 先占位、Fill 拿剩余宽度
-            p.Controls.Add(_status);
-            p.Controls.Add(barHost);
-            return p;
+            return PageLayout.StatusBar(_status, _bar);
         }
 
         #endregion

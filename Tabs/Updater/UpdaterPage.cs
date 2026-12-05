@@ -52,7 +52,7 @@ namespace ConvenientToolbox.Tabs.Updater
             BackColor = Theme.AppBg;
             Font = Theme.Body;
             DoubleBuffered = true;
-            Padding = new Padding(22, 14, 22, 8);
+            Padding = new Padding(PageLayout.PadX, PageLayout.PadY, PageLayout.PadX, PageLayout.PadBottom);
 
             BuildUi();
 
@@ -77,11 +77,11 @@ namespace ConvenientToolbox.Tabs.Updater
             root.ColumnCount = 1;
             root.RowCount = 5;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));    // 标题
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));   // 版本卡
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));    // 操作区
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // 说明
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));    // 状态
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));                  // 页头：只有一行说明（大标题已去掉）
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));                 // 版本卡
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));                  // 操作区
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));                  // 说明
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, PageLayout.BarH));     // 状态
             Controls.Add(root);
 
             root.Controls.Add(BuildHeader(), 0, 0);
@@ -106,29 +106,21 @@ namespace ConvenientToolbox.Tabs.Updater
             left.Dock = DockStyle.Fill;
             left.BackColor = Theme.AppBg;
 
-            Label title = new Label();
-            title.Text = "插件更新";
-            title.Font = Theme.H1;
-            title.ForeColor = Theme.Text;
-            title.AutoSize = true;
-            title.BackColor = Color.Transparent;
-            title.Location = new Point(0, 0);
-            left.Controls.Add(title);
-
+            // 同「配置整理」：窗口标题栏已经写着名字，页面里不再重复一遍大标题
             Label sub = new Label();
             sub.Text = "从 GitHub 的 Release 读取版本号，比本地新就可以一键更新";
             sub.Font = Theme.Body;
             sub.ForeColor = Theme.TextSecondary;
             sub.AutoSize = true;
             sub.BackColor = Color.Transparent;
-            sub.Location = new Point(2, 30);
+            sub.Location = new Point(0, 8);
             left.Controls.Add(sub);
 
             UiButton btnReload = new UiButton();
             btnReload.Text = "刷新版本";
             btnReload.Style = UiButtonStyle.Ghost;
             btnReload.Dock = DockStyle.Fill;
-            btnReload.Margin = new Padding(0, 2, 0, 14);
+            btnReload.Margin = new Padding(0);   // 行高 36 = 按钮高，不用再凑留白
             btnReload.Click += delegate { _lblCurrent.Text = AppVersion.Display; };
             t.Controls.Add(left, 0, 0);
             t.Controls.Add(btnReload, 1, 0);
@@ -140,8 +132,7 @@ namespace ConvenientToolbox.Tabs.Updater
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 12);
-            card.Padding = new Padding(18, 10, 18, 10);
+            PageLayout.Card(card, false);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -195,14 +186,15 @@ namespace ConvenientToolbox.Tabs.Updater
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 12);
-            card.Padding = new Padding(18, 14, 18, 14);
+            PageLayout.Card(card, false);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
             t.BackColor = Color.White;
             t.ColumnCount = 4;
             t.RowCount = 1;
+            // 行高锁死 36：按钮 Dock=Fill，不锁的话会被拉成整张卡的高度（原来是 56 高）
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, PageLayout.BtnH));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
@@ -258,8 +250,7 @@ namespace ConvenientToolbox.Tabs.Updater
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 8);
-            card.Padding = new Padding(18, 12, 18, 12);
+            PageLayout.Card(card, true);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -303,9 +294,8 @@ namespace ConvenientToolbox.Tabs.Updater
             _status.Text = "";
             _status.Font = Theme.Small;
             _status.ForeColor = Theme.TextSecondary;
-            _status.Dock = DockStyle.Fill;
-            _status.TextAlign = ContentAlignment.MiddleLeft;
-            return _status;
+
+            return PageLayout.StatusBar(_status, null);
         }
 
         #endregion

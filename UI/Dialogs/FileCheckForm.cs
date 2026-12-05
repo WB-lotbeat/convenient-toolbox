@@ -51,8 +51,6 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class FileCheckForm : UiDialogForm
     {
-        private const int Pad = 22;
-
         /// <summary>表格最多显示多少行。再多就滚，别把弹窗撑到屏幕外面</summary>
         private const int MaxRows = 400;
 
@@ -87,12 +85,6 @@ namespace ConvenientToolbox.UI.Dialogs
             int gridHeight = rows * 30 + 40;
             if (gridHeight < 190) gridHeight = 190;
             if (gridHeight > 430) gridHeight = 430;
-
-            const int width = 1060;
-
-            // 108 标题区 + 表格 + 34 图例 + 64 按钮行 + 32 内边距/描边
-            // 按钮行给 64 而不是贴着 54：上一次 FileOrgPlanForm 就是贴着算，按钮下半截被窗口裁掉
-            ClientSize = new Size(width, 110 + gridHeight + 34 + 64 + 32);
 
             BuildUi(result, gridHeight);
         }
@@ -135,87 +127,50 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private void BuildUi(FileOrgScanResult result, int gridHeight)
         {
-            TableLayoutPanel root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill;
-            root.BackColor = Color.White;
-            root.ColumnCount = 1;
-            root.RowCount = 4;
-            root.Padding = new Padding(Pad, 14, Pad, 12);
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, gridHeight));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Controls.Add(root);
+            const int width = 1060;
+            // 汇总最多四行：总量 + 必处理 + 提醒 + 提示
+            int headerH = DialogLayout.HeaderH(4);
 
-            root.Controls.Add(BuildHeader(result), 0, 0);
-            root.Controls.Add(BuildGrid(result), 0, 1);
-            root.Controls.Add(BuildNote(), 0, 2);
-            root.Controls.Add(BuildButtons(result), 0, 3);
+            // 固定部分 = 上内边距 + 标题区 + 间距 + 表格下间距 + 图例 + 间距 + 按钮 + 下内边距 + 描边
+            int height = DialogLayout.PadY + headerH + DialogLayout.Gap
+                       + gridHeight + 6 + 28
+                       + DialogLayout.GapLg + DialogLayout.BtnH
+                       + DialogLayout.PadY + 2;
+
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
+
+            DialogLayout.Add(root, BuildHeader(result), headerH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            // 【表格吃掉剩余空间，按钮行固定 36】改之前表格是固定行、按钮行是 Percent：
+            // 系统字体一变高，多出来的高度全给了按钮那一行，表格反而没长大；
+            // 反过来（表格固定、窗口被 Fit 压扁）就会把按钮顶出窗口。
+            // 现在只有一种可能：窗口窄了、字变大了 —— 缩的是表格，它自己会滚动。
+            DialogLayout.AddFill(root, BuildGrid(result));
+
+            DialogLayout.Add(root, DialogLayout.Spacer(6), 6);
+            DialogLayout.Add(root, BuildNote(), 28);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
+            DialogLayout.Add(root, BuildButtons(result), DialogLayout.BtnH);
         }
 
         /// <summary>标题 + 按级别分类的条数 + 右上角关闭叉</summary>
         private Control BuildHeader(FileOrgScanResult result)
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 2;
-            t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 44));
+            // 标题和汇总这两行是"活的"：补完零件类型后会就地改字，所以要把 Label 留成字段。
+            // 除了这一点，结构完全走 DialogLayout —— 不再有第二个地方自己写标题栏。
+            Label title, summary;
 
-            // 标题和汇总文字用表格分两行，不用绝对坐标 —— 绝对坐标 + Anchor 会被父容器的
-            // "默认尺寸"坑到（见类注释第 1 条）
-            TableLayoutPanel textHost = new TableLayoutPanel();
-            textHost.Dock = DockStyle.Fill;
-            textHost.BackColor = Color.White;
-            textHost.ColumnCount = 1;
-            textHost.RowCount = 2;
-            textHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            textHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            textHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            TableLayoutPanel h = DialogLayout.Header(
+                "检查结果：共 " + result.Issues.Count + " 条",
+                BuildSummary(result),
+                this,
+                out title,
+                out summary);
 
-            Label title = new Label();
             _lblTitle = title;
-            title.Text = "检查结果：共 " + result.Issues.Count + " 条";
-            title.Font = Theme.H2;
-            title.ForeColor = Theme.Text;
-            title.Dock = DockStyle.Fill;
-            title.TextAlign = ContentAlignment.MiddleLeft;
-
-            Label summary = new Label();
             _lblSummary = summary;
-            summary.Text = BuildSummary(result);
-            summary.Font = Theme.Small;
-            summary.ForeColor = Theme.TextSecondary;
-            summary.Dock = DockStyle.Fill;
-            summary.TextAlign = ContentAlignment.TopLeft;
-
-            textHost.Controls.Add(title, 0, 0);
-            textHost.Controls.Add(summary, 0, 1);
-
-            // 关闭叉：无边框窗口没有系统标题栏，必须自己给一个"一眼能找到的出口"。
-            // 上一版就是缺了它、加上按钮被挤出窗口，用户只能去任务管理器结束进程。
-            Panel closeHost = new Panel();
-            closeHost.Dock = DockStyle.Fill;
-            closeHost.BackColor = Color.White;
-
-            UiButton btnX = new UiButton();
-            btnX.Text = "×";
-            btnX.Style = UiButtonStyle.Ghost;
-            btnX.ShowShadow = false;
-            btnX.Font = Theme.H2;
-            btnX.Dock = DockStyle.Top;
-            btnX.Height = 28;
-            btnX.Click += delegate { Close(); };
-
-            closeHost.Controls.Add(btnX);
-
-            t.Controls.Add(textHost, 0, 0);
-            t.Controls.Add(closeHost, 1, 0);
-
-            return t;
+            return h;
         }
 
         private Control BuildGrid(FileOrgScanResult result)
@@ -262,9 +217,9 @@ namespace ConvenientToolbox.UI.Dialogs
             g.DefaultCellStyle.Padding = new Padding(6, 4, 4, 4);
             g.AlternatingRowsDefaultCellStyle.BackColor = Theme.RowAlt;
 
-            g.Columns.Add(MakeColumn("级别", 7));
-            g.Columns.Add(MakeColumn("类别", 12));
-            g.Columns.Add(MakeColumn("对象", 26));
+            g.Columns.Add(MakeColumn("级别", 8));
+            g.Columns.Add(MakeColumn("类别", 14));
+            g.Columns.Add(MakeColumn("对象", 24));
             g.Columns.Add(MakeColumn("说明与建议", 55));
 
             g.DataError += delegate { };
@@ -336,38 +291,22 @@ namespace ConvenientToolbox.UI.Dialogs
                 : "";
         }
 
-        /// <summary>底部按钮：按列分配宽度，不用绝对坐标（绝对坐标 + Anchor 会把按钮摆到窗口外）</summary>
+        /// <summary>底部按钮：统一走 DialogLayout.Footer（靠右、等高、12px 间距）</summary>
         private Control BuildButtons(FileOrgScanResult result)
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 5;
-            t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 178));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 240));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-
             if (_tip == null) _tip = new ToolTip();
 
             // 填零件类型：用户要求就地补，不再跳「配置整理」
             _btnType = new UiButton();
             _btnType.Text = "填写零件类型";
             _btnType.Style = UiButtonStyle.Secondary;
-            _btnType.Anchor = AnchorStyles.None;
-            _btnType.Size = new Size(166, 40);
-            _btnType.Margin = new Padding(0, 0, 10, 0);
+            _btnType.Size = new Size(166, DialogLayout.BtnH);
             _btnType.Click += delegate { EditPartTypes(); };
 
             _btnSave = new UiButton();
             _btnSave.Text = "一键保存虚拟/Toolbox 文件";
             _btnSave.Style = UiButtonStyle.Secondary;
-            // 固定尺寸 + 居中：格子被算窄时只会露白，不会把文字切掉
-            _btnSave.Anchor = AnchorStyles.None;
-            _btnSave.Size = new Size(228, 40);
-            _btnSave.Margin = new Padding(0, 0, 10, 0);
+            _btnSave.Size = new Size(228, DialogLayout.BtnH);
             _btnSave.Click += delegate
             {
                 _action = FileCheckAction.SaveExternal;
@@ -377,9 +316,7 @@ namespace ConvenientToolbox.UI.Dialogs
             UiButton btnGo = new UiButton();
             btnGo.Text = "仍然继续（生成计划）";
             btnGo.Style = UiButtonStyle.Primary;
-            btnGo.Anchor = AnchorStyles.None;
-            btnGo.Size = new Size(180, 40);
-            btnGo.Margin = new Padding(0, 0, 10, 0);
+            btnGo.Size = new Size(180, DialogLayout.BtnH);
             btnGo.Click += delegate
             {
                 _action = FileCheckAction.Continue;
@@ -389,19 +326,14 @@ namespace ConvenientToolbox.UI.Dialogs
             UiButton btnClose = new UiButton();
             btnClose.Text = "关闭";
             btnClose.Style = UiButtonStyle.Secondary;
-            btnClose.Anchor = AnchorStyles.None;
-            btnClose.Size = new Size(90, 40);
-            btnClose.Margin = new Padding(10, 0, 0, 0);
+            btnClose.Size = new Size(90, DialogLayout.BtnH);
             btnClose.Click += delegate { Close(); };
 
-            t.Controls.Add(new Panel(), 0, 0);
-            t.Controls.Add(_btnType, 1, 0);
-            t.Controls.Add(_btnSave, 2, 0);
-            t.Controls.Add(btnGo, 3, 0);
-            t.Controls.Add(btnClose, 4, 0);
-
             UpdateActionButtons();
-            return t;
+
+            // 四个按钮从左到右：两个"修"、一个"继续"、一个"关"。
+            // 宽度固定、靠右排列：格子算窄了只会露白，不会把文字切掉。
+            return DialogLayout.Footer(_btnType, _btnSave, btnGo, btnClose);
         }
 
         /// <summary>

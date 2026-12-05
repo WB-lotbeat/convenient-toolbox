@@ -33,6 +33,14 @@ namespace ConvenientToolbox.UI.Controls
         /// <summary>左上角小圆点的颜色，用来区分类别</summary>
         public Color Accent { get; set; }
 
+        /// <summary>
+        /// 紧凑模式：一行只放「标签 / 数字」，高度 56，没有投影和颗粒。
+        /// 【为什么要有这个模式】完整模式一张卡 78 高，五张竖排要吃掉近百像素；
+        /// 而这一排数字本质上是"同一组事实"，摊成一条概览带更好读，也把高度还给表格。
+        /// 点击行为和完整模式完全一致。
+        /// </summary>
+        public bool Compact { get; set; }
+
         /// <summary>说明文字，如"零部件总数"</summary>
         public string Caption
         {
@@ -114,6 +122,12 @@ namespace ConvenientToolbox.UI.Controls
 
             double hv = _hover.Value;
 
+            if (Compact)
+            {
+                DrawCompact(g, hv);
+                return;
+            }
+
             // 卡片本体四周各留 3px：这 3px 就是给投影用的地方
             // （控件只能画在自身矩形内，不留边距的话投影会被裁掉，只剩一边有阴影，很怪）
             int lift = (int)Math.Round(2.0 * hv);
@@ -174,9 +188,55 @@ namespace ConvenientToolbox.UI.Controls
                 ? ((long)Math.Round(_num.Value)).ToString()
                 : _text;
 
-            Color numColor = Theme.Lerp(Theme.Text, Accent, hv * 0.55);
+            // 数字向"加深后的强调色"过渡，而不是原色：
+            // 原来的写法遇到黄色会让数字发白、读不清；加深到 62% 仍是同一个色相，但足够深。
+            Color numColor = Theme.Lerp(Theme.Text, Theme.Shade(Accent, 0.62f), hv * 0.5);
             TextRenderer.DrawText(g, shown, Theme.Number,
                 new Rectangle(r.X + 15, r.Y + 33, r.Width - 26, 34), numColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        /// <summary>
+        /// 紧凑模式绘制：标签在上、数字在下，左上角一个 5px 色点。
+        /// 上下排而不是左右排 —— 五格平分宽度时每格只有 120 出头，
+        /// 左右排会让"零部件总数"这种五字标签被压成两三个字。
+        /// </summary>
+        private void DrawCompact(Graphics g, double hv)
+        {
+            Rectangle r = new Rectangle(1, 1, Width - 3, Height - 3);
+            if (r.Width < 40 || r.Height < 30) return;
+
+            using (GraphicsPath path = Theme.RoundedRect(r, 10))
+            {
+                using (SolidBrush b = new SolidBrush(Color.White))
+                {
+                    g.FillPath(b, path);
+                }
+
+                Color border = Theme.Lerp(Theme.Border, Theme.Tint(Accent, 0.5f), hv);
+                using (Pen p = new Pen(border))
+                {
+                    g.DrawPath(p, path);
+                }
+            }
+
+            using (SolidBrush dot = new SolidBrush(Accent))
+            {
+                g.FillEllipse(dot, r.X + 14, r.Y + 9, 5, 5);
+            }
+
+            TextRenderer.DrawText(g, _caption, Theme.Small,
+                new Rectangle(r.X + 24, r.Y + 4, r.Width - 32, 16), Theme.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            string shown = _numeric
+                ? ((long)Math.Round(_num.Value)).ToString()
+                : _text;
+
+            Color numColor = Theme.Lerp(Theme.Text, Theme.Shade(Accent, 0.62f), hv * 0.5);
+
+            TextRenderer.DrawText(g, shown, Theme.Number,
+                new Rectangle(r.X + 13, r.Y + 20, r.Width - 24, 30), numColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
     }

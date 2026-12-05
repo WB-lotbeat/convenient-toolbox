@@ -126,7 +126,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             BackColor = Theme.AppBg;
             Font = Theme.Body;
             DoubleBuffered = true;
-            Padding = new Padding(22, 14, 22, 8);
+            Padding = new Padding(PageLayout.PadX, PageLayout.PadY, PageLayout.PadX, PageLayout.PadBottom);
 
             BuildUi();
 
@@ -154,22 +154,24 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             root.Dock = DockStyle.Fill;
             root.BackColor = Theme.AppBg;
             root.ColumnCount = 1;
-            root.RowCount = 6;
+            root.RowCount = 7;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));   // ① 文档卡
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));   // ② 目标区
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));   // ③ 操作区
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));   // ④ 统计卡
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // ⑤ 清单
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));   // ⑥ 状态栏
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));                  // ① 文档卡
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));                  // ② 目标区
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));                  // ③ 操作区
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));                  // ④ 概况带（紧凑统计）
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));                  // 空气
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));                  // ⑤ 清单
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, PageLayout.BarH));     // ⑥ 状态栏
             Controls.Add(root);
 
             root.Controls.Add(BuildDocCard(), 0, 0);
             root.Controls.Add(BuildTargetCard(), 0, 1);
             root.Controls.Add(BuildActionBar(), 0, 2);
             root.Controls.Add(BuildStats(), 0, 3);
-            root.Controls.Add(BuildListCard(), 0, 4);
-            root.Controls.Add(BuildStatusBar(), 0, 5);
+            root.Controls.Add(PageLayout.Spacer(12), 0, 4);
+            root.Controls.Add(BuildListCard(), 0, 5);
+            root.Controls.Add(BuildStatusBar(), 0, 6);
         }
 
         /// <summary>① 文档卡：当前操作对象是谁，必须一眼看清（弄错对象是最贵的错误）</summary>
@@ -177,8 +179,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 10);
-            card.Padding = new Padding(18, 10, 18, 10);
+            PageLayout.Card(card, false);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -239,8 +240,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 10);
-            card.Padding = new Padding(16, 8, 16, 6);
+            PageLayout.Card(card, false);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -279,44 +279,54 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         /// <summary>④ 操作区：四个按钮排一行。放卡片外面，视觉上像一条工具栏，也省高度</summary>
         private Control BuildActionBar()
         {
-            Panel host = new Panel();
-            host.Dock = DockStyle.Fill;
-            host.BackColor = Theme.AppBg;
-            host.Margin = new Padding(0, 0, 0, 8);
-
-            FlowLayoutPanel flow = new FlowLayoutPanel();
-            flow.Dock = DockStyle.Fill;
-            flow.BackColor = Theme.AppBg;
-            flow.WrapContents = false;
-            flow.FlowDirection = FlowDirection.LeftToRight;
+            // 【为什么从 FlowLayout 改成表格】原来是 FlowLayoutPanel + 每个按钮 Margin(0,2,...)，
+            // 右边那句提示又用 Margin(6,14,...) 去"够"按钮的中线 —— 全靠手算 2 和 14。
+            // 现在一行五格：四个按钮固定宽、最后一格吃掉剩余宽度放提示，全部 Anchor=Left（= 垂直居中），
+            // 不用再写任何垂直方向的偏移。
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.BackColor = Theme.AppBg;
+            t.Margin = new Padding(0);
+            t.ColumnCount = 5;
+            t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));   // 一键检查总装 140 + 10
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));   // 生成整理计划 140 + 10
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));   // 开始执行 110 + 10
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));    // 取消 70
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));    // 提示
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             _btnCheck = new UiButton();
             _btnCheck.Text = "一键检查总装";
             _btnCheck.Style = UiButtonStyle.Primary;
-            _btnCheck.Size = new Size(140, 36);
-            _btnCheck.Margin = new Padding(0, 2, 10, 0);
+            _btnCheck.Size = new Size(140, PageLayout.BtnH);
+            _btnCheck.Anchor = AnchorStyles.Left;
+            _btnCheck.Margin = new Padding(0, 0, 10, 0);
             _btnCheck.Click += delegate { RunCheck(); };
 
             _btnPlan = new UiButton();
             _btnPlan.Text = "生成整理计划";
             _btnPlan.Style = UiButtonStyle.Secondary;
-            _btnPlan.Size = new Size(140, 36);
-            _btnPlan.Margin = new Padding(0, 2, 10, 0);
+            _btnPlan.Size = new Size(140, PageLayout.BtnH);
+            _btnPlan.Anchor = AnchorStyles.Left;
+            _btnPlan.Margin = new Padding(0, 0, 10, 0);
             _btnPlan.Click += delegate { GeneratePlan(); };
 
             _btnRun = new UiButton();
             _btnRun.Text = "开始执行";
             _btnRun.Style = UiButtonStyle.Primary;
-            _btnRun.Size = new Size(110, 36);
-            _btnRun.Margin = new Padding(0, 2, 10, 0);
+            _btnRun.Size = new Size(110, PageLayout.BtnH);
+            _btnRun.Anchor = AnchorStyles.Left;
+            _btnRun.Margin = new Padding(0, 0, 10, 0);
             _btnRun.Enabled = false;
             _btnRun.Click += delegate { RunPlan(); };
 
             _btnCancel = new UiButton();
             _btnCancel.Text = "取消";
             _btnCancel.Style = UiButtonStyle.Ghost;
-            _btnCancel.Size = new Size(70, 36);
-            _btnCancel.Margin = new Padding(0, 2, 0, 0);
+            _btnCancel.Size = new Size(70, PageLayout.BtnH);
+            _btnCancel.Anchor = AnchorStyles.Left;
+            _btnCancel.Margin = new Padding(0);
             _btnCancel.Visible = false;
             _btnCancel.Click += delegate
             {
@@ -328,17 +338,19 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             hint.Text = "「生成整理计划」里选复制还是移动 · 执行前会再确认一次";
             hint.Font = Theme.Small;
             hint.ForeColor = Theme.TextMuted;
-            hint.AutoSize = true;
-            hint.Margin = new Padding(6, 14, 0, 0);
+            hint.AutoSize = false;
+            hint.Dock = DockStyle.Fill;
+            hint.TextAlign = ContentAlignment.MiddleLeft;
+            hint.AutoEllipsis = true;
+            hint.Margin = new Padding(6, 0, 0, 0);
 
-            flow.Controls.Add(_btnCheck);
-            flow.Controls.Add(_btnPlan);
-            flow.Controls.Add(_btnRun);
-            flow.Controls.Add(_btnCancel);
-            flow.Controls.Add(hint);
+            t.Controls.Add(_btnCheck, 0, 0);
+            t.Controls.Add(_btnPlan, 1, 0);
+            t.Controls.Add(_btnRun, 2, 0);
+            t.Controls.Add(_btnCancel, 3, 0);
+            t.Controls.Add(hint, 4, 0);
 
-            host.Controls.Add(flow);
-            return host;
+            return t;
         }
 
         /// <summary>⑤ 统计卡：六个数字，一眼知道"这事有多大、有多脏"</summary>
@@ -349,7 +361,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             t.BackColor = Theme.AppBg;
             t.ColumnCount = 6;
             t.RowCount = 1;
-            t.Margin = new Padding(0, 0, 0, 8);
+            t.Margin = new Padding(0);      // 行高里已经留了空气行，这里不再叠间距
 
             for (int i = 0; i < 6; i++)
             {
@@ -361,7 +373,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             _cardConflict = MakeStat("冲突", Theme.Danger);
             _cardShared = MakeStat("共享", Theme.Info);
             _cardUncategorized = MakeStat("未分类", Theme.Warning);
-            _cardSize = MakeStat("预计体积", Theme.PrimaryDeep);
+            _cardSize = MakeStat("预计体积", Theme.PrimaryDeep, true);   // 最后一格不留右边距
 
             // 点统计卡 = 直接筛到那一类，和「配置整理」的交互保持一致
             _cardTotal.Click += delegate { SetFilter(FilterAll); };
@@ -382,12 +394,23 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
 
         private StatCard MakeStat(string caption, Color accent)
         {
+            return MakeStat(caption, accent, false);
+        }
+
+        /// <summary>
+        /// 最后一格不留右边距。
+        /// 【为什么】六张卡每张都写 Margin(0,0,8,0)，第六张右边就凭空多出 8px，
+        /// 它的右边缘比上下两张卡片缩进 8px —— 一眼看不出，但整列"差一点点"。
+        /// </summary>
+        private StatCard MakeStat(string caption, Color accent, bool last)
+        {
             StatCard c = new StatCard();
             c.Caption = caption;
             c.Accent = accent;
             c.Value = "0";
+            c.Compact = true;                  // 和「配置整理」同一形态：标签在上、数字在下，高 56
             c.Dock = DockStyle.Fill;
-            c.Margin = new Padding(0, 0, 8, 0);
+            c.Margin = new Padding(0, 0, last ? 0 : 8, 0);
             return c;
         }
 
@@ -396,8 +419,7 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(0, 0, 0, 4);
-            card.Padding = new Padding(14, 8, 14, 8);
+            PageLayout.Card(card, true);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -548,56 +570,30 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
         /// <summary>⑦ 状态栏：进度条 + 一句话 + 两个收尾按钮</summary>
         private Control BuildStatusBar()
         {
-            Panel p = new Panel();
-            p.Dock = DockStyle.Fill;
-            p.BackColor = Theme.AppBg;
-
-            Panel barHost = new Panel();
-            barHost.Dock = DockStyle.Left;
-            barHost.Width = 176;
-            barHost.BackColor = Theme.AppBg;
-
             _bar = new UiProgressBar();
             _bar.Value = 0;
-            _bar.Location = new Point(0, 13);
-            _bar.Size = new Size(160, 8);
-            barHost.Controls.Add(_bar);
-
-            Panel btnHost = new Panel();
-            btnHost.Dock = DockStyle.Right;
-            btnHost.Width = 250;
-            btnHost.BackColor = Theme.AppBg;
+            _bar.Width = 160;
+            _bar.Height = 8;
 
             _btnExport = new UiButton();
             _btnExport.Text = "导出日志";
             _btnExport.Style = UiButtonStyle.Ghost;
-            _btnExport.Size = new Size(96, 30);
-            _btnExport.Location = new Point(0, 2);
+            _btnExport.Size = new Size(96, PageLayout.BarBtnH);
             _btnExport.Click += delegate { ExportLog(); };
 
             _btnOpenTarget = new UiButton();
             _btnOpenTarget.Text = "打开目标文件夹";
             _btnOpenTarget.Style = UiButtonStyle.Ghost;
-            _btnOpenTarget.Size = new Size(140, 30);
-            _btnOpenTarget.Location = new Point(104, 2);
+            _btnOpenTarget.Size = new Size(140, PageLayout.BarBtnH);
             _btnOpenTarget.Click += delegate { OpenTargetFolder(); };
-
-            btnHost.Controls.Add(_btnExport);
-            btnHost.Controls.Add(_btnOpenTarget);
 
             _status = new Label();
             _status.Text = "就绪。先点「一键检查总装」。";
             _status.Font = Theme.Small;
             _status.ForeColor = Theme.TextSecondary;
-            _status.Dock = DockStyle.Fill;
-            _status.TextAlign = ContentAlignment.MiddleLeft;
-            _status.AutoEllipsis = true;
 
-            // 先加 Fill，再加 Left / Right：Dock 的布局顺序决定谁先占位
-            p.Controls.Add(_status);
-            p.Controls.Add(barHost);
-            p.Controls.Add(btnHost);
-            return p;
+            // 左中右三列全部垂直居中：进度条 8 高、按钮 30 高、文字 14 高，中心线在同一条上
+            return PageLayout.StatusBar(_status, _bar, _btnExport, _btnOpenTarget);
         }
 
         #endregion

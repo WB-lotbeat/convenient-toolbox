@@ -19,13 +19,8 @@ namespace ConvenientToolbox.UI.Dialogs
     /// </summary>
     public class FileOrgRunForm : UiDialogForm
     {
-        private const int Pad = 22;
-
         private FileOrgRunForm(FileOrgPlan plan)
         {
-            // 高度 = 描边 2 + 上内边距 16 + 标题 56 + 概要 150 + 提示 56 + 按钮 62 + 下内边距 14
-            // 再多留 12px 余量：上一版按理论值贴着算，按钮被窗口下边缘裁掉过。
-            ClientSize = new Size(660, 356);
             BuildUi(plan);
         }
 
@@ -58,58 +53,41 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private void BuildUi(FileOrgPlan plan)
         {
-            TableLayoutPanel root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill;
-            root.BackColor = Color.White;
-            root.ColumnCount = 1;
-            root.Padding = new Padding(Pad, 16, Pad, 14);
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            const int width = 660;
+            const int headerH = 70;      // 标题 28 + 说明两行 34 + 8
+            const int summaryH = 132;    // 小节标签 24 + 四行事实 4×26 + 4
+            const int warningH = 58;     // 小节标签 24 + 两行警告 34
+            const int buttonH = DialogLayout.BtnH;
 
-            // 行高必须显式写：不写 RowStyles 的话 TableLayoutPanel 会按内容自动撑高，
-            // 窗口高度就白算了，按钮又会掉到窗口外面去。
-            root.RowCount = 4;
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));    // 标题
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));   // 概要
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));    // 删除警示
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));    // 按钮
+            int height = DialogLayout.PadY + headerH + DialogLayout.Gap
+                       + summaryH + DialogLayout.Gap
+                       + warningH + DialogLayout.GapLg
+                       + buttonH + DialogLayout.PadY + 2;
 
-            Controls.Add(root);
+            TableLayoutPanel root = DialogLayout.Root(this, width, height);
 
-            root.Controls.Add(BuildHeader(), 0, 0);
-            root.Controls.Add(BuildSummary(plan), 0, 1);
-            root.Controls.Add(BuildWarning(), 0, 2);
-            root.Controls.Add(BuildButtons(), 0, 3);
+            // 【行高为什么还写死】这个窗的内容是四行固定事实，没有表格、没有长文本，
+            // 不需要"谁吃剩余空间"。全部 Absolute 反而最稳：不会因为某行字号变了去挤别的行。
+            DialogLayout.Add(root, BuildHeader(), headerH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            DialogLayout.Add(root, BuildSummary(plan), summaryH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.Gap), DialogLayout.Gap);
+
+            DialogLayout.Add(root, BuildWarning(), warningH);
+            DialogLayout.Add(root, DialogLayout.Spacer(DialogLayout.GapLg), DialogLayout.GapLg);
+
+            DialogLayout.Add(root, BuildButtons(), buttonH);
         }
 
         private Control BuildHeader()
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 1;
-            t.RowCount = 2;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            Label title = new Label();
-            title.Text = "开始执行 · 就地整理";
-            title.Font = Theme.H2;
-            title.ForeColor = Theme.Text;
-            title.Dock = DockStyle.Fill;
-            title.TextAlign = ContentAlignment.MiddleLeft;
-
-            Label sub = new Label();
-            sub.Text = "在总装所在目录里重排：先建好子文件夹 → 把子件搬进去（由 SolidWorks 自己另存，引用跟着走）。\r\n" +
-                       "总装本体位置不动，执行过程中不会关闭、也不会重新打开总装。";
-            sub.Font = Theme.Small;
-            sub.ForeColor = Theme.TextSecondary;
-            sub.Dock = DockStyle.Fill;
-            sub.TextAlign = ContentAlignment.TopLeft;
-
-            t.Controls.Add(title, 0, 0);
-            t.Controls.Add(sub, 0, 1);
-            return t;
+            // 说明两行原来挤在 56px 的格子里（30 标题 + 26），第二行被裁掉半截 —— 现在按行数算高
+            return DialogLayout.Header(
+                "开始执行 · 就地整理",
+                "在总装所在目录里重排：先建好子文件夹 → 把子件搬进去（由 SolidWorks 自己另存，引用跟着走）。\r\n" +
+                "总装本体位置不动，执行过程中不会关闭、也不会重新打开总装。",
+                this);
         }
 
         /// <summary>概要：一行一个事实，左边标签右边值。不堆一大段文字让用户自己找重点</summary>
@@ -191,22 +169,10 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private Control BuildButtons()
         {
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.ColumnCount = 3;
-            t.RowCount = 1;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
-
             UiButton btnGo = new UiButton();
             btnGo.Text = "开始执行";
             btnGo.Style = UiButtonStyle.Primary;
-            // 固定尺寸 + Anchor=None：格子算小了只会露白，不会把文字切掉
-            btnGo.Anchor = AnchorStyles.None;
-            btnGo.Size = new Size(140, 40);
-            btnGo.Margin = new Padding(0, 0, 10, 0);
+            btnGo.Size = new Size(140, DialogLayout.BtnH);
             btnGo.Click += delegate
             {
                 DialogResult = DialogResult.OK;
@@ -216,20 +182,15 @@ namespace ConvenientToolbox.UI.Dialogs
             UiButton btnCancel = new UiButton();
             btnCancel.Text = "取消";
             btnCancel.Style = UiButtonStyle.Secondary;
-            btnCancel.Anchor = AnchorStyles.None;
-            btnCancel.Size = new Size(116, 40);
-            btnCancel.Margin = new Padding(10, 0, 0, 0);
+            btnCancel.Size = new Size(116, DialogLayout.BtnH);
             btnCancel.Click += delegate
             {
                 DialogResult = DialogResult.Cancel;
                 Close();
             };
 
-            t.Controls.Add(new Panel(), 0, 0);
-            t.Controls.Add(btnGo, 1, 0);
-            t.Controls.Add(btnCancel, 2, 0);
-
-            return t;
+            // 左"取消"、右"开始执行"：默认动作永远在最右下角，和程序里其它弹窗一致
+            return DialogLayout.Footer(btnCancel, btnGo);
         }
 
         #endregion
@@ -240,7 +201,7 @@ namespace ConvenientToolbox.UI.Dialogs
         {
             Label lbl = new Label();
             lbl.Text = text;
-            lbl.Font = Theme.BodyBold;
+            lbl.Font = Theme.Caption;      // 和 DialogLayout.Caption 同一档：分组标题靠字重，不靠字号
             lbl.ForeColor = Theme.TextSecondary;
             lbl.Dock = DockStyle.Fill;
             lbl.TextAlign = ContentAlignment.BottomLeft;
