@@ -276,11 +276,19 @@ ConvenientToolbox\
 
 | 位置 | 写法 | 作用 |
 |---|---|---|
-| `Core\AppVersion.cs` 的 `AppVersion.Value` | `1.2.8` | 插件自己比较版本号用 |
-| `Properties\AssemblyInfo.cs` | `1.2.8.0` | 写进 DLL 文件属性 |
-| GitHub 的 tag | `v1.2.8` | Release 上的版本标签 |
+| `Core\AppVersion.cs` 的 `AppVersion.Value` | `1.2.9` | 插件自己比较版本号用 |
+| `Properties\AssemblyInfo.cs` | `1.2.9.0` | 写进 DLL 文件属性 |
+| GitHub 的 tag | `v1.2.9` | Release 上的版本标签 |
 
 三者必须对得上，否则自动更新会提示"更新包版本与发布版本不一致"。
+
+**v1.2.9 改了什么**
+
+- **先不带 `/t` 杀**：`/t` 会把 SolidWorks 整棵子进程树带上，某个子进程被拒就整条命令失败，
+  看上去像"主进程也杀不掉"。改成 `taskkill /f /im`（不带 /t）→ `/f /t` → WMI，三手依次来；
+- **三次都关不掉就直接继续**：实测遇到的情况是进程早已退出、只剩空壳（内存只有 24K），
+  这种对象没有可终止的东西，`taskkill` 永远回「拒绝访问」，而它也不再锁插件文件。
+  所以不再 `exit`，而是说明原因后照常执行 regasm —— 只有 regasm 真失败才让用户重启后重试。
 
 **v1.2.8 改了什么**
 
