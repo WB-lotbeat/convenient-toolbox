@@ -41,6 +41,9 @@ namespace ConvenientToolbox.Tabs.Updater
 
         private bool _busy;
 
+        /// <summary>进页面时是否已经自动查过一次（只在第一次 Load 时查）</summary>
+        private bool _autoChecked;
+
         /// <summary>宿主：更新前"保存全部文档、关闭 SolidWorks"都要通过它拿 ISldWorks</summary>
         private readonly IToolboxHost _host;
 
@@ -63,11 +66,44 @@ namespace ConvenientToolbox.Tabs.Updater
 
             _tip = new ToolTip();
             _tip.SetToolTip(_btnUpdate, "先点「检查更新」。查到比本地新的版本，这个按钮才会亮。");
+            // 注：查到新版后这句会被替换成"不保存、直接关 SolidWorks"的提醒（见 ShowResult）
 
             SetStatus("点「检查更新」可以立刻查一次；插件启动时也会自动查（可在下面关掉）。", false);
+
+            // 先把启动自检的结果铺上（纯内存，不联网）。
+            // 这样即使下面 OnLoad 因为宿主加载方式没被触发，页面也不是一片横杠。
+            UpdateInfo cached = UpdateChecker.Last;
+            if (cached != null && (DateTime.UtcNow - UpdateChecker.LastAt).TotalMinutes < 30)
+            {
+                ShowResult(cached, cached.HasUpdate
+                    ? "插件启动时已经查到新版本 " + cached.VersionText + "（本地 " + AppVersion.Display +
+                      "），点右边的「立即更新」开始。"
+                    : "插件启动时查过：已经是最新版本（本地 " + AppVersion.Display + "）。");
+            }
         }
 
         #region 界面
+
+        /// <summary>
+        /// 【打开这一页就先把结论摆出来】
+        /// 以前这一页永远是"还没检查过"：就算插件启动时已经查到新版、也弹过窗，
+        /// 切到这里仍然两处横杠、「立即更新」灰着 —— 用户以为"根本查不出东西"，
+        /// 顺手就去点那个点不动的按钮。
+        /// 现在三级退让：30 分钟内查过的直接用缓存 → 都没查过就后台现查一次。
+        /// </summary>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            if (_autoChecked) return;
+            _autoChecked = true;
+
+            // 构造函数里已经用缓存铺过一次了，这里不重复查；
+            // 只有在"从没查过"（缓存超过 30 分钟或压根没有）时才现查一次。
+            if (_info != null) return;
+
+            CheckNow();
+        }
 
         private void BuildUi()
         {
@@ -340,6 +376,16 @@ namespace ConvenientToolbox.Tabs.Updater
                 return;
             }
 
+            ShowResult(info, null);
+        }
+
+        /// <summary>
+        /// 把一次检查结果铺到界面上。
+        /// statusOverride 非空时用它替换状态栏那句话（"这条来自启动时的自动检查"之类），
+        /// 其余三个位置（最新版本、检查结果、更新说明）永远按数据本身渲染。
+        /// </summary>
+        private void ShowResult(UpdateInfo info, string statusOverride)
+        {
             _lblLatest.Text = info.VersionText;
             _lblLatest.ForeColor = Theme.Text;
 
@@ -350,7 +396,7 @@ namespace ConvenientToolbox.Tabs.Updater
 
             _info = info;
 
-            if (info.Parsed && AppVersion.IsNewer(info.Tag))
+            if (info.HasUpdate)
             {
                 _lblState.Text = "有新版本";
                 _lblState.ForeColor = Theme.Success;
@@ -359,11 +405,13 @@ namespace ConvenientToolbox.Tabs.Updater
                 // 用户点下去之前还有机会先看下面的更新说明。
                 _btnUpdate.Enabled = true;
                 _btnUpdate.Text = "立即更新到 " + info.VersionText;
-                _tip.SetToolTip(_btnUpdate, "从 " + AppVersion.Display + " 更新到 " + info.VersionText +
-                                            "。\r\n过程中会保存全部文档并关闭 SolidWorks，确认前会再说一遍。");
+                _tip.SetToolTip(_btnUpdate,
+                    "从 " + AppVersion.Display + " 更新到 " + info.VersionText + "。\r\n" +
+                    "程序不会保存任何文件，会直接关闭 SolidWorks —— 请先自己存好；确认前还会再提醒一次。");
 
-                SetStatus("发现新版本 " + info.VersionText + "（本地 " + AppVersion.Display +
-                          "）。看完下面的说明，点右边的「立即更新」开始。", false);
+                SetStatus(statusOverride ??
+                    ("发现新版本 " + info.VersionText + "（本地 " + AppVersion.Display +
+                     "）。看完下面的说明，点右边的「立即更新」开始。"), false);
             }
             else
             {
@@ -374,7 +422,8 @@ namespace ConvenientToolbox.Tabs.Updater
                 _btnUpdate.Text = "立即更新";
                 _tip.SetToolTip(_btnUpdate, "当前已经是最新版本，没有可更新的内容。");
 
-                SetStatus("已经是最新版本（本地 " + AppVersion.Display + "，GitHub 上 " + info.VersionText + "）。", false);
+                SetStatus(statusOverride ??
+                    ("已经是最新版本（本地 " + AppVersion.Display + "，GitHub 上 " + info.VersionText + "）。"), false);
             }
         }
 
@@ -403,12 +452,28 @@ namespace ConvenientToolbox.Tabs.Updater
         }
 
         /// <summary>
-        /// 「立即更新」—— 打开更新窗（下载 → 确认 → 保存文档 → 关闭 SW → 替换）。
-        /// 只有查到比本地新的版本时按钮才是亮的，所以这里不用再判一次"有没有新版"。
+        /// 「立即更新」—— 打开更新窗（下载 → 确认 → 关闭 SW → 替换文件）。
+        ///
+        /// 【为什么这里的三道门都要留，而且都要说话】
+        /// 之前是 `if (_info == null || !_info.HasUpdate) return;` —— 一句话就退出，
+        /// 界面上什么都不会发生，日志也不写。用户看到按钮是亮的（因为检查结果说有新版），
+        /// 点下去却毫无反应，只能认为"插件坏了"。
+        /// 现在每个出口都给一句人能看懂的话：点不动是"没查过"，点了没用是"已是最新"。
         /// </summary>
         private void RunUpdate()
         {
-            if (_info == null || !_info.HasUpdate) return;
+            if (_info == null)
+            {
+                SetStatus("还没检查过。先点左边的「检查更新」。", true);
+                return;
+            }
+
+            if (!_info.HasUpdate)
+            {
+                SetStatus("当前已经是最新版本（本地 " + AppVersion.Display + "，GitHub 上 " +
+                          _info.VersionText + "），没有可更新的内容。", false);
+                return;
+            }
 
             UpdateForm.ShowAndRun(FindForm(), _info, _host == null ? null : _host.SwApp);
         }

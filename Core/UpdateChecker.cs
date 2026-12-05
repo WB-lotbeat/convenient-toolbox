@@ -55,6 +55,19 @@ namespace ConvenientToolbox.Core
     /// </summary>
     public static class UpdateChecker
     {
+        /// <summary>
+        /// 最近一次成功读到的远端版本。
+        ///
+        /// 【为什么要有这个缓存】启动时的自动检查（SwAddin 里那个后台线程）和
+        /// 更新页（UpdaterPage）是两条独立的路：自动检查查到了新版就直接弹窗，
+        /// 弹完什么都不留。用户关掉弹窗、打开「插件更新」页，看到的却是
+        /// 「最新版本 —」「还没检查过」、按钮是灰的 —— 明明刚弹过提示。
+        /// 有了这个缓存，两边读的是同一份结果，状态不会自相矛盾。
+        /// </summary>
+        public static UpdateInfo Last { get; private set; }
+
+        /// <summary>上一次成功读取的时间（UTC），用来判断缓存还新不新鲜</summary>
+        public static DateTime LastAt { get; private set; }
         // ============================================================
         //  仓库地址：换成你自己的仓库时，只改这两行
         // ============================================================
@@ -157,6 +170,8 @@ namespace ConvenientToolbox.Core
 
             info.HasUpdate = info.Parsed && AppVersion.IsNewer(info.Tag);
 
+            Remember(info);
+
             Log("检查完成：本地 " + AppVersion.Value + "，最新 " + info.Tag +
                 (info.HasUpdate ? " → 有新版本" : " → 已是最新"));
 
@@ -164,7 +179,14 @@ namespace ConvenientToolbox.Core
         }
 
         /// <summary>
-        /// 只取远端信息，不做版本比较（更新页上显示"最新版本是多少"用）。
+        /// 只取远端信息（更新页上显示"最新版本是多少"用）。
+        ///
+        /// 【这里也必须填 HasUpdate】以前这个方法是"只取远端、不比较"，
+        /// 于是返回的 UpdateInfo 里 HasUpdate 恒为 false —— 而更新页的
+        /// 「立即更新」按钮和更新窗的入口都靠这个字段放行。
+        /// 结果就是：页面上明确显示"有新版本"、按钮也亮了，点下去却一声不响地
+        /// 直接 return，连日志都不写一行。比较版本不花任何网络开销，
+        /// 所以在这里一次算好，任何来源的 UpdateInfo 都自带正确语义。
         /// </summary>
         public static UpdateInfo Fetch(out string error)
         {
@@ -211,10 +233,25 @@ namespace ConvenientToolbox.Core
                 info.AssetName = slash >= 0 && slash < best.Length - 1 ? best.Substring(slash + 1) : best;
             }
 
+            info.HasUpdate = info.Parsed && AppVersion.IsNewer(info.Tag);
+
+            Remember(info);
+
             if (!info.Parsed) Log("版本号无法解析：" + info.Tag + "（当作没有更新）");
             else if (info.AssetUrl.Length == 0) Log("这个 Release 里没有 zip 附件，无法自动更新（" + info.Tag + "）");
 
             return info;
+        }
+
+        /// <summary>把一次成功的结果记下来，供更新页直接复用（失败时不覆盖上一次的）</summary>
+        private static void Remember(UpdateInfo info)
+        {
+            try
+            {
+                Last = info;
+                LastAt = DateTime.UtcNow;
+            }
+            catch { }
         }
 
         /// <summary>发一次 HTTP 请求把接口内容读成字符串。失败返回 false 并填 error。</summary>
