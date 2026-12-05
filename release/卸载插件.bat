@@ -39,19 +39,66 @@ if errorlevel 1 (
 )
 
 rem ---------- 检查：SolidWorks 必须已关闭 ----------
+rem 【为什么必须关】插件 DLL 被 SolidWorks 加载后就被进程锁住，
+rem RegAsm /unregister 会被拒绝；更麻烦的是"看起来成功了"但注册表没清干净，
+rem 于是 SolidWorks 下次启动还会去加载一个已经不存在的插件、每次报错。
+rem
+rem 【为什么直接问"要不要强制关闭"】
+rem 旧版问"已经关闭了吗，继续"，用户答"继续"之后照样失败 —— 那句话只是在推责任。
+rem 现在给两个明确的出口：选 Y 由这里关掉（不保存），选 N 直接退出。
+rem
+rem 【为什么用 goto 摊平】括号块里不能有 :label + goto（cmd 会把整块一次性解析），
+rem 强杀之后要轮询等进程消失，必须写在顶层。
 set "SW_RUNNING=0"
 "%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul && set "SW_RUNNING=1"
-if "%SW_RUNNING%"=="1" (
-    echo [注意] 检测到 SolidWorks 正在运行。
-    echo        请先完全退出 SolidWorks，否则注销可能失败。
+if "%SW_RUNNING%"=="0" goto sw_ready
+
+echo [注意] 检测到 SolidWorks 正在运行，插件仍被它加载着。
+echo.
+echo        卸载（注销）需要先关掉 SolidWorks。本程序可以强制关闭它，
+echo        但这样**不会保存任何文件** —— 没存的修改会直接丢失。
+echo.
+echo        建议：先切到 SolidWorks 自己保存好，回来选 N；
+echo              确认没有要保存的内容，选 Y 由这里直接关掉。
+echo.
+choice /c YN /m "是否强制关闭 SolidWorks 全部进程并继续卸载"
+if errorlevel 2 (
     echo.
-    choice /c YN /m "已经关闭了吗，继续"
-    if errorlevel 2 (
-        echo 已取消。请关闭 SolidWorks 后重跑。
-        pause
-        exit /b 1
-    )
+    echo 已退出：没有关闭 SolidWorks，也没有改动任何注册表记录。
+    echo 请自己保存并完全退出 SolidWorks 后，重新运行本文件。
+    echo.
+    pause
+    exit /b 1
 )
+
+echo.
+echo 正在关闭 SolidWorks...
+"%SystemRoot%\System32\taskkill.exe" /f /t /im SLDWORKS.exe >nul 2>&1
+
+rem 强杀是异步的：命令返回时进程往往还没退干净，立刻注销会撞上文件锁。
+rem 每 1 秒查一次，最多等 10 秒。
+set /a SW_WAIT=0
+:wait_sw_gone
+"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul
+if errorlevel 1 goto sw_is_gone
+set /a SW_WAIT+=1
+if %SW_WAIT% GEQ 10 goto sw_cannot_kill
+"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
+goto wait_sw_gone
+
+:sw_cannot_kill
+echo.
+echo [失败] 10 秒内没能关闭 SolidWorks，已停止，没有改动注册表。
+echo        常见原因：没有管理员权限、被杀毒软件拦截、或 SolidWorks 正在弹窗等人点。
+echo        请手动关闭 SolidWorks 后再运行本文件。
+echo.
+pause
+exit /b 1
+
+:sw_is_gone
+echo        已关闭。
+
+:sw_ready
 
 set "REGASM=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
 set "DLL=%~dp0ConvenientToolbox.dll"

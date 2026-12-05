@@ -76,21 +76,69 @@ if not exist "%REGASM%" (
 )
 
 rem ---------- 检查 4：SolidWorks 必须已关闭 ----------
-rem DLL 被 SolidWorks 占用时，注册会报「拒绝访问」或「文件被占用」
+rem 【为什么必须关】DLL 一旦被 SolidWorks 通过 COM 加载，就被它的进程锁住了：
+rem RegAsm 写注册表会被拒绝，或者写进去了但 SolidWorks 还用着内存里的旧记录。
+rem
+rem 【为什么直接问"要不要强制关闭"，而不是"你自己关好了吗"】
+rem 旧版问的是"仍然继续注册吗"，用户答"继续"之后脚本照跑 —— 可 DLL 其实还锁着，
+rem 于是照样失败，白跑一遍。与其让人猜，不如把代价摆明，给两个清楚的出口：
+rem   · 选 Y：这里替他关掉（不保存，没存的修改会丢），然后继续注册；
+rem   · 选 N：直接退出，什么都不动，他自己去保存、关闭、重跑。
+rem
+rem 【为什么用 goto 而不是把整段包在 if (...) 里】
+rem 强杀之后要轮询等进程消失，中间有标签。cmd 在解析括号块时会整体读入，
+rem 块内的 :label + goto 行为是不可靠的（容易整段被跳过或重复执行），
+rem 所以这段必须摊平在顶层写。
 set "SW_RUNNING=0"
 "%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul && set "SW_RUNNING=1"
-if "%SW_RUNNING%"=="1" (
-    echo [注意] 检测到 SolidWorks 正在运行。
-    echo        注册会替换 DLL 的登记信息，运行中的 SolidWorks 可能锁住文件导致失败。
-    echo        建议先完全退出 SolidWorks（不是最小化），再运行本文件。
+if "%SW_RUNNING%"=="0" goto sw_ready
+
+echo [注意] 检测到 SolidWorks 正在运行，插件文件正被它占用。
+echo.
+echo        继续注册需要先关掉 SolidWorks。本程序可以强制关闭它，
+echo        但这样**不会保存任何文件** —— 没存的修改会直接丢失。
+echo.
+echo        建议：先切到 SolidWorks 自己保存好，回来选 N；
+echo              确认没有要保存的内容，选 Y 由这里直接关掉。
+echo.
+choice /c YN /m "是否强制关闭 SolidWorks 全部进程并继续注册"
+if errorlevel 2 (
     echo.
-    choice /c YN /m "仍然继续注册吗"
-    if errorlevel 2 (
-        echo 已取消。
-        pause
-        exit /b 1
-    )
+    echo 已退出：没有关闭 SolidWorks，也没有改动任何注册表记录。
+    echo 请自己保存并完全退出 SolidWorks 后，重新运行本文件。
+    echo.
+    pause
+    exit /b 1
 )
+
+echo.
+echo 正在关闭 SolidWorks...
+"%SystemRoot%\System32\taskkill.exe" /f /t /im SLDWORKS.exe >nul 2>&1
+
+rem 强杀是异步的：命令返回时进程往往还没退干净，太快去注册会撞上文件锁。
+rem 每 1 秒查一次，最多等 10 秒；还活着就说明被安全软件挡住或权限不够。
+set /a SW_WAIT=0
+:wait_sw_gone
+"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq SLDWORKS.exe" /nh 2>nul | "%SystemRoot%\System32\findstr.exe" /i "SLDWORKS" >nul
+if errorlevel 1 goto sw_is_gone
+set /a SW_WAIT+=1
+if %SW_WAIT% GEQ 10 goto sw_cannot_kill
+"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
+goto wait_sw_gone
+
+:sw_cannot_kill
+echo.
+echo [失败] 10 秒内没能关闭 SolidWorks，已停止，没有改动注册表。
+echo        常见原因：没有管理员权限、被杀毒软件拦截、或 SolidWorks 正在弹窗等人点。
+echo        请手动关闭 SolidWorks 后再运行本文件。
+echo.
+pause
+exit /b 1
+
+:sw_is_gone
+echo        已关闭。
+
+:sw_ready
 
 echo.
 echo 正在注册：%~dp0ConvenientToolbox.dll
