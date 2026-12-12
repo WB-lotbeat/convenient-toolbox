@@ -37,7 +37,12 @@ namespace ConvenientToolbox.Addin
         {
             Config,
             Update,
-            Files
+            Files,
+
+            /// <summary>自动出图：图纸 + 尺寸线。原来它和「文件整理」共用 Files，按钮上两张图一模一样。</summary>
+            AutoDrawing,
+
+            Shell
         }
 
         /// <summary>
@@ -125,6 +130,16 @@ namespace ConvenientToolbox.Addin
                         fg = Color.White;
                         break;
 
+                    case Glyph.AutoDrawing:
+                        bg = Color.FromArgb(0, 158, 190);     // 青（"画图"的冷色调，和蓝/绿/黄都区分得开）
+                        fg = Color.White;
+                        break;
+
+                    case Glyph.Shell:
+                        bg = Color.FromArgb(124, 92, 255);    // 紫（实验性入口，和三个正式功能区分开）
+                        fg = Color.White;
+                        break;
+
                     default:
                         bg = Color.FromArgb(47, 111, 237);    // 蓝
                         fg = Color.White;
@@ -145,6 +160,8 @@ namespace ConvenientToolbox.Addin
                 {
                     case Glyph.Config: DrawConfig(g, bg, fg, boost); break;
                     case Glyph.Update: DrawUpdate(g, fg, boost); break;
+                    case Glyph.AutoDrawing: DrawDrawing(g, fg, boost); break;
+                    case Glyph.Shell: DrawShell(g, fg, boost); break;
                     default: DrawFiles(g, fg, boost); break;
                 }
 
@@ -207,6 +224,42 @@ namespace ConvenientToolbox.Addin
         }
 
         /// <summary>
+        /// 自动出图：一张图纸，里面画了零件轮廓和一条尺寸线。
+        ///
+        /// 【为什么不是铅笔/尺子】这种"工具图标"放在工具栏里跟别的制图软件撞脸，
+        /// 而且看不出这个功能到底产出什么。用"图纸 + 尺寸"直接对应它的产物：工程图。
+        /// 20px 下只保留三样东西：纸边、中心轮廓、一条带两端端线的尺寸 —— 再多就糊成一团。
+        /// </summary>
+        private static void DrawDrawing(Graphics g, Color fg, float boost)
+        {
+            float w = 1.5f * boost;
+
+            using (Pen p = new Pen(fg, w))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                // 图纸外框
+                using (GraphicsPath sheet = RoundRect(new RectangleF(4.6f, 5.4f, 22.8f, 21.2f), 2.2f))
+                {
+                    g.DrawPath(p, sheet);
+                }
+
+                // 零件轮廓（俯视图）
+                using (GraphicsPath part = RoundRect(new RectangleF(9.4f, 9.0f, 13.2f, 8.4f), 1.2f))
+                {
+                    g.DrawPath(p, part);
+                }
+
+                // 尺寸线：两端端线 + 中间横线
+                g.DrawLine(p, 10.6f, 20.0f, 10.6f, 23.0f);
+                g.DrawLine(p, 21.4f, 20.0f, 21.4f, 23.0f);
+                g.DrawLine(p, 10.6f, 21.5f, 21.4f, 21.5f);
+            }
+        }
+
+        /// <summary>
         /// 文件整理：一根节点 + 两个子节点的层级树。
         /// 这是"按装配层级归档"最直观的图形 —— 一个装配体带两个子件。
         /// </summary>
@@ -235,6 +288,43 @@ namespace ConvenientToolbox.Addin
 
                 using (GraphicsPath c2 = RoundRect(new RectangleF(19.6f, 20f, 8f, 7f), 1.6f))
                     g.FillPath(b, c2);
+            }
+        }
+
+        /// <summary>
+        /// 新版界面：一个应用窗口 —— 顶部标题条 + 左侧导航条 + 右侧两块内容。
+        /// 和它的实际形态对得上（左边一条导航、右边工作区），不玩抽象符号。
+        /// </summary>
+        private static void DrawShell(Graphics g, Color fg, float boost)
+        {
+            float w = 1.6f * boost;
+
+            using (Pen p = new Pen(fg, w))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                // 外框
+                using (GraphicsPath frame = RoundRect(new RectangleF(4.6f, 6.2f, 22.8f, 19.6f), 3f))
+                    g.DrawPath(p, frame);
+
+                // 标题横条：把窗口分成"头 + 身子"
+                g.DrawLine(p, 5.4f, 12.2f, 26.6f, 12.2f);
+            }
+
+            using (SolidBrush b = new SolidBrush(fg))
+            {
+                // 左侧导航条（填实，代表那一条玻璃导航）
+                using (GraphicsPath nav = RoundRect(new RectangleF(8f, 15f, 3.4f, 8f), 1.2f))
+                    g.FillPath(b, nav);
+
+                // 右侧两行内容
+                using (GraphicsPath l1 = RoundRect(new RectangleF(14.2f, 15.4f, 9.4f, 2.6f), 1.1f))
+                    g.FillPath(b, l1);
+
+                using (GraphicsPath l2 = RoundRect(new RectangleF(14.2f, 20.2f, 6.4f, 2.6f), 1.1f))
+                    g.FillPath(b, l2);
             }
         }
 

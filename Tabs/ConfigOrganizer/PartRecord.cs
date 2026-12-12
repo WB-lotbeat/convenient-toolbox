@@ -42,6 +42,28 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         public bool IsAssembly { get; set; }
 
         /// <summary>
+        /// 在这个零部件被扫描时的配置下，它是**被压缩**的。
+        ///
+        /// 【为什么要记这个】压缩件虽然还能靠"临时打开文件"读到属性，但它本来不参与当前视图；
+        /// 用户按当前配置生成配置时，这些件的显示状态会被重新写一遍，结果常常跟他想看的不一样。
+        /// 所以扫描完、生成前要能报出"总装里有 N 个件是压缩的"，让用户决定是先处理还是照旧生成。
+        /// </summary>
+        public bool Suppressed { get; set; }
+
+        /// <summary>
+        /// 在这个配置下它是**被隐藏**的（Visible = false）。
+        /// 隐藏≠压缩：隐藏件仍然参与运算、也读得到属性，只是屏幕上不画。
+        /// 但它同样会让"我以为总装里没有这个东西"变成误判，所以一起报出来。
+        /// </summary>
+        public bool Hidden { get; set; }
+
+        /// <summary>压缩或隐藏（生成前要提示的就是这一类）</summary>
+        public bool NotShown
+        {
+            get { return Suppressed || Hidden; }
+        }
+
+        /// <summary>
         /// 属性到底查到了什么程度的一句话说明（给清单「说明」列用）。
         /// 例如「【零件类型】属性不存在（已查：配置「默认」、文档级、其它 2 个配置）」。
         ///

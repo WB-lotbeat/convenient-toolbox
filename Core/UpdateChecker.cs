@@ -306,6 +306,13 @@ namespace ConvenientToolbox.Core
                     error = we.Status == WebExceptionStatus.Timeout
                         ? "请求超时（网络太慢或被拦截）"
                         : "网络错误：" + we.Message;
+
+                    // 【为什么要多这一步诊断】"无法连接到远程服务器"这句话对用户等于没说：
+                    // 他既不知道是公司网络封了，还是 hosts 被某个加速工具改坏了。
+                    // 最常见的一种是：hosts 把 api.github.com 指向 127.0.0.1，
+                    // 而这个端口上根本没有服务 —— 表现就是"瞬间失败"，跟断网一模一样。
+                    string hint = DiagnoseDns();
+                    if (hint != null) error = hint;
                 }
 
                 Log("请求失败：" + error);
@@ -442,6 +449,33 @@ namespace ConvenientToolbox.Core
         #region 日志
 
         /// <summary>更新相关日志的路径（出问题让用户发这个文件）</summary>
+        /// <summary>
+        /// 判断"连不上"是不是域名被 hosts 指到了本机。
+        /// 返回 null 表示没发现这个特征（那就照实报网络错误）。
+        /// </summary>
+        private static string DiagnoseDns()
+        {
+            try
+            {
+                IPAddress[] ips = Dns.GetHostAddresses(new Uri(ApiUrl).Host);
+
+                foreach (IPAddress ip in ips)
+                {
+                    if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any))
+                    {
+                        return "域名 " + new Uri(ApiUrl).Host + " 被解析到 " + ip +
+                               "（通常是 hosts 文件里有拦截条目）。请检查 " +
+                               System.IO.Path.Combine(
+                                   Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                                   @"System32\drivers\etc\hosts");
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
         public static string LogPath
         {
             get

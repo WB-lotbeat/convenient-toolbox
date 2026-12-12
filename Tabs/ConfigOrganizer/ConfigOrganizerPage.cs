@@ -1489,7 +1489,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             foreach (PartRecord r in _view)
             {
-                int i = _grid.Rows.Add(DisplayOf(r.EffectiveType), r.Name, r.Config, r.Hierarchy, ExplainOf(r));
+                string explanation = ExplainOf(r);
+                int i = _grid.Rows.Add(DisplayOf(r.EffectiveType), r.Name, r.Config, r.Hierarchy, explanation);
                 DataGridViewRow row = _grid.Rows[i];
                 row.Tag = r;
 
@@ -1499,7 +1500,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 string tip = r.FilePath;
                 if (!string.IsNullOrEmpty(r.Note)) tip = tip + "\r\n备注：" + r.Note;
                 row.Cells[3].ToolTipText = tip;
-                row.Cells[4].ToolTipText = ExplainOf(r);
+                row.Cells[4].ToolTipText = explanation;
             }
 
             _grid.ClearSelection();

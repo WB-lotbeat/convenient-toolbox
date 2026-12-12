@@ -274,7 +274,7 @@ namespace ConvenientToolbox.UI.Dialogs
 
             // ---- ③ 启动替换脚本（会弹 UAC，需要点「是」） ----
             string err;
-            if (!UpdateInstaller.Launch(plan, out err))
+            if (!UpdateInstaller.Launch(plan, SafeSwPath(), out err))
             {
                 AbortUpdate(err + "\r\n\r\n更新没有开始，SolidWorks 还开着。");
                 return;
@@ -282,6 +282,18 @@ namespace ConvenientToolbox.UI.Dialogs
 
             // ---- ④ 关掉 SolidWorks（不保存） ----
             ClosingSoon(plan);
+        }
+
+        /// <summary>SolidWorks 的 exe 路径 —— 更新完成后执行器要用它重新打开 SolidWorks</summary>
+        private string SafeSwPath()
+        {
+            try
+            {
+                if (_app == null) return "";
+                string p = _app.GetExecutablePath();
+                return p ?? "";
+            }
+            catch { return ""; }
         }
 
         /// <summary>

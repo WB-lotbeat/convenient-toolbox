@@ -53,6 +53,10 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
     <Reference Include="System.Xml" />
     <!-- 解压更新包用（ZipFile 类）。这两个是 .NET Framework 自带的，不用装任何东西 -->
     <Reference Include="System.IO.Compression" />
@@ -137,6 +141,45 @@
     <Compile Include="Tabs\ConfigOrganizer\SwDocService.cs" />
     <Compile Include="Tabs\ConfigOrganizer\WhitelistStore.cs" />
 
+    <!-- 功能④ 自动出图：只读零件扫描 / 特征参数台账 -->
+    <Compile Include="UI2\WpfShell.cs" />
+    <Compile Include="UI2\ViewModels\MvvmBase.cs" />
+    <Compile Include="UI2\ViewModels\PartRowVm.cs" />
+    <Compile Include="UI2\ViewModels\TypeChoiceVm.cs" />
+    <Compile Include="UI2\ViewModels\FileOrgRowVm.cs" />
+    <Compile Include="UI2\ViewModels\FileOrganizerViewModel.cs" />
+    <Compile Include="UI2\ViewModels\UpdaterViewModel.cs" />
+    <Compile Include="UI2\ViewModels\AutoDrawingViewModel.cs" />
+    <Compile Include="UI2\ViewModels\ConfigOrganizerViewModel.cs" />
+    <Compile Include="UI2\ThemeManager.cs" />
+    <Compile Include="UI2\ShellWindow.xaml.cs">
+      <DependentUpon>ShellWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Views\FileOrganizerView.xaml.cs">
+      <DependentUpon>FileOrganizerView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Views\AutoDrawingView.xaml.cs">
+      <DependentUpon>AutoDrawingView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Views\UpdaterView.xaml.cs">
+      <DependentUpon>UpdaterView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Views\ConfigOrganizerView.xaml.cs">
+      <DependentUpon>ConfigOrganizerView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Views\PlaceholderView.cs" />
+    <Compile Include="UI2\Preview\UiPreview.cs" />
+    <Compile Include="Tabs\AutoDrawing\AutoDrawingFeature.cs" />
+    <Compile Include="Tabs\AutoDrawing\AutoDrawingPage.cs" />
+    <Compile Include="Tabs\AutoDrawing\Analysis\AuditException.cs" />
+    <Compile Include="Tabs\AutoDrawing\Analysis\PartAudit.cs" />
+    <Compile Include="Tabs\AutoDrawing\Analysis\PartAuditor.cs" />
+    <Compile Include="Tabs\AutoDrawing\Analysis\PartSemantics.cs" />
+    <Compile Include="Tabs\AutoDrawing\Analysis\ViewPlanner.cs" />
+    <Compile Include="Tabs\AutoDrawing\Drawing\DrawingBuilder.cs" />
+    <Compile Include="Tabs\AutoDrawing\Drawing\AnnotateBuilder.cs" />
+    <Compile Include="Tabs\AutoDrawing\Drawing\AnnotateValidator.cs" />
+
     <!-- 功能② 插件更新：界面（检查逻辑在 Core 里） -->
     <Compile Include="Tabs\Updater\UpdaterFeature.cs" />
     <Compile Include="Tabs\Updater\UpdaterPage.cs" />
@@ -172,6 +215,38 @@
     <EmbeddedResource Include="toolbar64x.png" />
     <EmbeddedResource Include="toolbar96x.png" />
     <EmbeddedResource Include="toolbar128x.png" />
+    <Page Include="UI2\App\Theme.Light.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\App\Theme.Dark.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\App\Controls.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\ShellWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\Views\FileOrganizerView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\Views\AutoDrawingView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\Views\UpdaterView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UI2\Views\ConfigOrganizerView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

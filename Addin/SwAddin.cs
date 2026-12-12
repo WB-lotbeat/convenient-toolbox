@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
@@ -176,6 +176,8 @@ namespace ConvenientToolbox.Addin
                 // 它们全部包在 try 里：更新功能坏了也绝不能影响插件正常加载。
                 InitUiMarshal();
                 StartAutoUpdateCheck();
+                StartUiSelfTestIfRequested();
+                HookCrashLog();
 
                 return true;
             }
@@ -190,6 +192,114 @@ namespace ConvenientToolbox.Addin
                 return false;
             }
         }
+
+        #region 崩溃日志兜底
+
+        private static bool _crashHooked;
+
+        /// <summary>
+        /// 装上"异常脚印"：
+        ///   1. AppDomain 未处理异常 —— 进程即将崩，这是最后能写日志的机会；
+        ///   2. 后台任务里没人 await 的异常 —— 不会崩，但常常是前兆。
+        /// 只记录、不改流程：该崩的还会崩，区别是崩完能查到为什么。
+        /// </summary>
+        private void HookCrashLog()
+        {
+            if (_crashHooked) return;
+            _crashHooked = true;
+
+            try
+            {
+                AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
+                {
+                    Exception ex = e.ExceptionObject as Exception;
+                    AddinLog.Write("！！进程级未处理异常（IsTerminating=" + e.IsTerminating + "）：" +
+                                   (ex == null ? e.ExceptionObject.ToString() : ex.ToString()));
+                };
+
+                System.Threading.Tasks.TaskScheduler.UnobservedTaskException += delegate(object s, System.Threading.Tasks.UnobservedTaskExceptionEventArgs e)
+                {
+                    AddinLog.Write("！！后台任务异常：" + e.Exception);
+                    e.SetObserved();
+                };
+            }
+            catch (Exception ex)
+            {
+                AddinLog.Write("挂异常日志失败：" + ex.Message);
+            }
+        }
+
+        #endregion
+
+        #region 新版界面自检（仅环境变量触发）
+
+        /// <summary>
+        /// 启动后自动开一次新版界面，用来验证“WPF 窗口能不能在 SolidWorks 主线程上正常起来”。
+        ///
+        /// 【为什么需要它】WPF 窗口依赖主线程的消息泵。如果它在 SW 里起不来，
+        /// 用户看到的现象就是“点了按钮没反应”—— 而这个问题只能在真机上重现。
+        /// 用环境变量 CONVENIENTTOOLBOX_UITEST=1 启动 SW 就能自动跑一遍，
+        /// 不用手点，也不用改动任何注册表（不设变量时这个函数什么也不做）。
+        /// </summary>
+        private void StartUiSelfTestIfRequested()
+        {
+            string flag = System.Environment.GetEnvironmentVariable("CONVENIENTTOOLBOX_UITEST");
+            if (flag != "1") return;
+
+            AddinLog.Write("【自检】检测到 CONVENIENTTOOLBOX_UITEST=1，启动后将自动打开新版界面");
+
+            System.Windows.Forms.Control marshal = _uiMarshal;
+            if (marshal == null)
+            {
+                AddinLog.Write("【自检】界面中转控件不可用，跳过");
+                return;
+            }
+
+            // 用 BeginInvoke 排到消息循环里执行：和用户点按钮走的是同一条线程路径
+            marshal.BeginInvoke(new Action(delegate
+            {
+                try
+                {
+                    AddinLog.Write("【自检】开始创建 WPF 窗口…");
+                    ConvenientToolbox.UI2.WpfShell.Show("config-organizer", EnsureHost());
+                    AddinLog.Write("【自检】WPF 窗口创建返回，IsOpen=" + ConvenientToolbox.UI2.WpfShell.IsOpen);
+
+                    // 自检可选：再打开一个指定功能的窗口（用来验证"每个功能一个独立窗口"）。
+                    // 用法：启动 SolidWorks 前设 CONVENIENTTOOLBOX_UITEST_FEATURE=auto-drawing
+                    string want = System.Environment.GetEnvironmentVariable("CONVENIENTTOOLBOX_UITEST_FEATURE");
+                    if (!string.IsNullOrEmpty(want))
+                    {
+                        AddinLog.Write("【自检】再打开一个窗口：" + want);
+                        ConvenientToolbox.UI2.WpfShell.Show(want.Trim(), EnsureHost());
+                    }
+
+                    System.Windows.Threading.DispatcherTimer timer = new System.Windows.Threading.DispatcherTimer();
+                    timer.Interval = TimeSpan.FromSeconds(2);
+                    int step = 0;
+                    timer.Tick += delegate
+                    {
+                        step++;
+                        if (step == 1)
+                        {
+                            AddinLog.Write("【自检】已开窗口数=" + ConvenientToolbox.UI2.WpfShell.OpenCount);
+                        }
+                        else
+                        {
+                            timer.Stop();
+                            AddinLog.Write("【自检】页面切换完成");
+                        }
+                    };
+                    timer.Start();
+                }
+                catch (Exception ex)
+                {
+                    AddinLog.Write("【自检】WPF 窗口创建失败：" + ex.GetType().Name + " - " + ex.Message);
+                    AddinLog.Detail(ex.ToString());
+                }
+            }));
+        }
+
+        #endregion
 
         public bool DisconnectFromSW()
         {
@@ -208,6 +318,10 @@ namespace ConvenientToolbox.Addin
             catch { }
 
             // 先关窗口：窗口里还持有 SolidWorks 对象，不关就释放会崩
+            // WPF 窗口要先单独关掉：它不是 ToolboxHost 管的，漏了会留下一个空窗口挂在 SW 上
+            try { ConvenientToolbox.UI2.WpfShell.Close(); }
+            catch { }
+
             ToolboxHost host = _host;
             _host = null;
             if (host != null)
@@ -215,6 +329,10 @@ namespace ConvenientToolbox.Addin
                 try { host.CloseAll(); }
                 catch { }
             }
+
+            // 窗口都关掉后再释放静态 GDI 缓存，避免插件卸下后还留着阴影位图和噪点图。
+            try { ConvenientToolbox.UI.Texture.Shutdown(); }
+            catch { }
 
             RemoveCommandMgr();
 
@@ -285,14 +403,8 @@ namespace ConvenientToolbox.Addin
             mainIcons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_96.png", asm);
             mainIcons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.mainicon_128.png", asm);
 
-            // 备用图：画图失败时用它，三个按钮会长得一样，但至少不空白
-            string[] legacyIcons = new string[6];
-            legacyIcons[0] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar20x.png", asm);
-            legacyIcons[1] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar32x.png", asm);
-            legacyIcons[2] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar40x.png", asm);
-            legacyIcons[3] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar64x.png", asm);
-            legacyIcons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar96x.png", asm);
-            legacyIcons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar128x.png", asm);
+            // 备用图按需加载：正常情况下每功能图标都能生成，这 6 个资源不应在每次启动时白白解包。
+            string[] legacyIcons = null;
 
             int menuToolbarOption = (int)(swCommandItemType_e.swMenuItem | swCommandItemType_e.swToolbarItem);
 
@@ -333,7 +445,7 @@ namespace ConvenientToolbox.Addin
 
                 // 这个功能自己的 6 张图（每个尺寸单独画，不是缩放）
                 string[] set = IconFactory.BuildAll(
-                    new IconFactory.Glyph[] { GlyphOf(f.Key) }, AppVersion.Display);
+                    new IconFactory.Glyph[] { GlyphOf(f.Key) }, AppVersion.Display + "-i2");
 
                 if (set != null && set.Length == IconFactory.SlotsPerFeature)
                 {
@@ -342,6 +454,7 @@ namespace ConvenientToolbox.Addin
                 }
                 else
                 {
+                    if (legacyIcons == null) legacyIcons = LoadLegacyIcons(asm);
                     g.IconList = legacyIcons;
                     AddinLog.Write("功能「" + f.Title + "」图标生成失败，改用内置备用图");
                 }
@@ -470,6 +583,22 @@ namespace ConvenientToolbox.Addin
             }
         }
 
+        /// <summary>
+        /// 加载旧版备用图标。只有某个功能图标生成失败时才调用，
+        /// 避免正常启动时解包并写入 6 个根本用不到的文件。
+        /// </summary>
+        private string[] LoadLegacyIcons(System.Reflection.Assembly asm)
+        {
+            string[] icons = new string[6];
+            icons[0] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar20x.png", asm);
+            icons[1] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar32x.png", asm);
+            icons[2] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar40x.png", asm);
+            icons[3] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar64x.png", asm);
+            icons[4] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar96x.png", asm);
+            icons[5] = _bmp.CreateFileFromResourceBitmap("ConvenientToolbox.toolbar128x.png", asm);
+            return icons;
+        }
+
         /// <summary>文档类型 → 中文名，只用于日志</summary>
         private static string DocTypeName(int docType)
         {
@@ -527,25 +656,35 @@ namespace ConvenientToolbox.Addin
         {
             if (key == "config-organizer") return IconFactory.Glyph.Config;
             if (key == "updater") return IconFactory.Glyph.Update;
+            if (key == "auto-drawing") return IconFactory.Glyph.AutoDrawing;
 
             return IconFactory.Glyph.Files;
         }
 
         public void CmdConfigOrganizer()
         {
-            OpenFeature("config-organizer");
+            // 工具栏按钮 = 功能自己的入口。点它直接打开（或切到）配置整理页，
+            // 不再需要一个"新版界面"的总入口。
+            ConvenientToolbox.UI2.WpfShell.Show("config-organizer", EnsureHost());
         }
 
         /// <summary>工具栏按钮「插件更新」→ 打开它自己的窗口</summary>
         public void CmdUpdater()
         {
-            OpenFeature("updater");
+            ConvenientToolbox.UI2.WpfShell.Show("updater", EnsureHost());
         }
 
         /// <summary>工具栏按钮「文件整理」→ 打开它自己的窗口</summary>
         public void CmdFileOrganizer()
         {
-            OpenFeature("file-organizer");
+            ConvenientToolbox.UI2.WpfShell.Show("file-organizer", EnsureHost());
+        }
+
+        /// <summary>工具栏按钮「自动出图」→ 打开零件扫描窗口。</summary>
+        public void CmdAutoDrawing()
+        {
+            // 自动出图也换成新版界面了（旧窗口长得和以前一模一样，用户要求差异化）
+            ConvenientToolbox.UI2.WpfShell.Show("auto-drawing", EnsureHost());
         }
 
         #endregion
@@ -680,17 +819,26 @@ namespace ConvenientToolbox.Addin
         /// 打开指定功能的窗口（已经开着就提到最前）。
         /// 窗口管家只创建一次，之后一直复用，这样"哪个功能开着窗口"才记得住。
         /// </summary>
+        /// <summary>
+        /// 拿宿主（没有就建一个）。
+        /// 旧界面在 OpenFeature 里懒建；新版界面不走 OpenFeature，所以单独抽出来，
+        /// 两边共用同一个实例 —— 否则会出现"两个管家各自记着窗口开没开"的怪事。
+        /// </summary>
+        private ToolboxHost EnsureHost()
+        {
+            if (_host == null)
+            {
+                if (_features == null) _features = FeatureRegistry.CreateAll();
+                _host = new ToolboxHost(_swApp, _features);
+            }
+            return _host;
+        }
+
         private void OpenFeature(string featureKey)
         {
             try
             {
-                if (_host == null)
-                {
-                    if (_features == null) _features = FeatureRegistry.CreateAll();
-                    _host = new ToolboxHost(_swApp, _features);
-                }
-
-                _host.Open(featureKey);
+                EnsureHost().Open(featureKey);
             }
             catch (Exception ex)
             {

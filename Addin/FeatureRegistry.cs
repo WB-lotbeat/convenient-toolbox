@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ConvenientToolbox.Tabs.AutoDrawing;
 using ConvenientToolbox.Tabs.ConfigOrganizer;
 using ConvenientToolbox.Tabs.FileOrganizer;
 using ConvenientToolbox.Tabs.Updater;
@@ -26,7 +27,12 @@ namespace ConvenientToolbox.Addin
             // ③ 文件整理：按装配层级和零件类型把文件整理到标准目录（当前为 M1：检查 + 计划 + 预览）
             list.Add(new FileOrganizerFeature());
 
-            // ④ 以后的功能写在这里，例如：
+            // ④ 自动出图：先做只读零件扫描和参数台账
+            list.Add(new AutoDrawingFeature());
+
+
+
+            // ⑤ 以后的功能写在这里，例如：
             // list.Add(new BomExportFeature());
             // list.Add(new BatchRenameFeature());
 

@@ -20,6 +20,7 @@ namespace ConvenientToolbox.UI
         #region 噪点（材质颗粒）
 
         private static Bitmap _noise;
+        private static TextureBrush _noiseBrush;
         private static readonly Random Rnd = new Random(20261201);
 
         /// <summary>
@@ -54,10 +55,39 @@ namespace ConvenientToolbox.UI
         {
             if (rect.Width <= 0 || rect.Height <= 0) return;
 
-            using (TextureBrush tb = new TextureBrush(Noise, WrapMode.Tile))
+            if (_noiseBrush == null)
             {
-                tb.TranslateTransform(rect.X, rect.Y);
-                g.FillRectangle(tb, rect);
+                _noiseBrush = new TextureBrush(Noise, WrapMode.Tile);
+            }
+
+            // 纹理不变，只改平铺起点；复用画刷可以避免每个控件、每一帧都重新创建 GDI+ 对象。
+            _noiseBrush.ResetTransform();
+            _noiseBrush.TranslateTransform(rect.X, rect.Y);
+            g.FillRectangle(_noiseBrush, rect);
+        }
+
+        /// <summary>插件卸载时释放静态缓存的位图，避免反复启停插件后仍占着 GDI 位图。</summary>
+        public static void Shutdown()
+        {
+            foreach (Bitmap b in ShadowCache.Values)
+            {
+                try { b.Dispose(); } catch { }
+            }
+
+            ShadowCache.Clear();
+            ShadowCacheOrder.Clear();
+            ShadowCacheBytes = 0;
+
+            if (_noiseBrush != null)
+            {
+                try { _noiseBrush.Dispose(); } catch { }
+                _noiseBrush = null;
+            }
+
+            if (_noise != null)
+            {
+                try { _noise.Dispose(); } catch { }
+                _noise = null;
             }
         }
 
@@ -65,7 +95,67 @@ namespace ConvenientToolbox.UI
 
         #region 柔和投影
 
-        private static readonly Dictionary<string, Bitmap> ShadowCache = new Dictionary<string, Bitmap>();
+        private const long ShadowCacheBudgetBytes = 20L * 1024 * 1024;
+        private const int ShadowCacheMaxEntries = 24;
+
+        /// <summary>
+        /// 阴影尺寸与参数的组合键。
+        /// 用结构体代替拼接字符串，绘制时不再为每个阴影分配一个临时 string。
+        /// </summary>
+        private struct ShadowKey : IEquatable<ShadowKey>
+        {
+            private readonly int _width;
+            private readonly int _height;
+            private readonly int _radius;
+            private readonly int _blur;
+            private readonly int _alpha;
+            private readonly int _shift;
+
+            public ShadowKey(int width, int height, int radius, int blur, int alpha, int shift)
+            {
+                _width = width;
+                _height = height;
+                _radius = radius;
+                _blur = blur;
+                _alpha = alpha;
+                _shift = shift;
+            }
+
+            public bool Equals(ShadowKey other)
+            {
+                return _width == other._width &&
+                       _height == other._height &&
+                       _radius == other._radius &&
+                       _blur == other._blur &&
+                       _alpha == other._alpha &&
+                       _shift == other._shift;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is ShadowKey && Equals((ShadowKey)obj);
+            }
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = 17;
+                    hash = hash * 31 + _width;
+                    hash = hash * 31 + _height;
+                    hash = hash * 31 + _radius;
+                    hash = hash * 31 + _blur;
+                    hash = hash * 31 + _alpha;
+                    hash = hash * 31 + _shift;
+                    return hash;
+                }
+            }
+        }
+
+        private static readonly Dictionary<ShadowKey, Bitmap> ShadowCache =
+            new Dictionary<ShadowKey, Bitmap>();
+        private static readonly Queue<ShadowKey> ShadowCacheOrder = new Queue<ShadowKey>();
+        private static long ShadowCacheBytes;
 
         /// <summary>
         /// 画一块圆角矩形元素的柔和外投影（像 iOS 卡片那种灰雾）。
@@ -83,22 +173,42 @@ namespace ConvenientToolbox.UI
             if (body.Width <= 4 || body.Height <= 4 || blur <= 0 || alpha <= 0) return;
 
             int shift = dy > 0 ? dy : 0;
-            string key = body.Width + "x" + body.Height + "x" + radius + "x" + blur + "x" + alpha + "x" + shift;
+            ShadowKey key = new ShadowKey(body.Width, body.Height, radius, blur, alpha, shift);
 
             Bitmap bmp;
             if (!ShadowCache.TryGetValue(key, out bmp))
             {
-                if (ShadowCache.Count > 48)
-                {
-                    foreach (Bitmap b in ShadowCache.Values) { try { b.Dispose(); } catch { } }
-                    ShadowCache.Clear();
-                }
-
                 bmp = BuildShadow(body.Width, body.Height, radius, blur, alpha, shift);
-                ShadowCache[key] = bmp;
+                CacheShadow(key, bmp);
             }
 
             g.DrawImage(bmp, body.X - blur, body.Y - blur);
+        }
+
+        /// <summary>
+        /// 阴影缓存同时限制"条数"和"估算显存/内存字节数"。
+        /// 只按条数限制时，一组大窗口缩放产生的位图仍可能占用上百 MB。
+        /// </summary>
+        private static void CacheShadow(ShadowKey key, Bitmap bmp)
+        {
+            long bytes = (long)bmp.Width * bmp.Height * 4L;
+
+            while (ShadowCacheOrder.Count > 0 &&
+                   (ShadowCache.Count >= ShadowCacheMaxEntries ||
+                    ShadowCacheBytes + bytes > ShadowCacheBudgetBytes))
+            {
+                ShadowKey oldest = ShadowCacheOrder.Dequeue();
+                Bitmap old;
+                if (!ShadowCache.TryGetValue(oldest, out old)) continue;
+
+                ShadowCache.Remove(oldest);
+                ShadowCacheBytes -= (long)old.Width * old.Height * 4L;
+                try { old.Dispose(); } catch { }
+            }
+
+            ShadowCache[key] = bmp;
+            ShadowCacheOrder.Enqueue(key);
+            ShadowCacheBytes += bytes;
         }
 
         private static Bitmap BuildShadow(int w, int h, int radius, int blur, int alpha, int shift)

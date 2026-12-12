@@ -173,6 +173,9 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
                 return result;
             }
 
+            // 每次新检查从空白缓存开始：保留本次检查的复用，同时不让多份历史装配无限累积。
+            FileCheckUtil.ResetToolboxCache();
+
             // ---- 第一步：扫描前的状态快照 ----
             // 顺序不能反：PartScanner 一跑，轻化件就被还原了。
             FileCheckContext ctx = new FileCheckContext();

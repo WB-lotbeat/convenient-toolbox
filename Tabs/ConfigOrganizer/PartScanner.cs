@@ -232,6 +232,87 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             return result;
         }
 
+        #region 配置枚举与切换
+
+        /// <summary>
+        /// 取一个装配体的全部配置名（默认配置通常在最前）。
+        ///
+        /// 【为什么扫描前要让用户选配置】压缩状态是**跟着配置走**的：
+        /// 同一个总装，在「钣金件」配置下有 200 多个件被压缩，在「默认」配置下一个都没有。
+        /// 检查结果、以及后面生成的配置，全都基于"当前站在哪个配置上"。
+        /// 不先问一句，用户很容易拿着 A 配置的清单去解释 B 配置的现象。
+        /// </summary>
+        public static string[] GetConfigurationNames(IModelDoc2 doc)
+        {
+            if (doc == null) return new string[0];
+
+            try
+            {
+                object raw = doc.GetConfigurationNames();
+                object[] arr = raw as object[];
+                if (arr == null)
+                {
+                    string[] direct = raw as string[];
+                    return direct == null ? new string[0] : direct;
+                }
+
+                List<string> list = new List<string>();
+                foreach (object o in arr)
+                {
+                    string t = o as string;
+                    if (t == null) t = o == null ? "" : o.ToString();
+                    t = (t ?? "").Trim();
+                    if (t.Length > 0) list.Add(t);
+                }
+                return list.ToArray();
+            }
+            catch
+            {
+                return new string[0];
+            }
+        }
+
+        /// <summary>当前激活的配置名；取不到返回空字符串。</summary>
+        public static string GetActiveConfiguration(IModelDoc2 doc)
+        {
+            if (doc == null) return "";
+            try
+            {
+                ConfigurationManager cm = doc.ConfigurationManager;
+                if (cm == null) return "";
+                Configuration cfg = cm.ActiveConfiguration;
+                if (cfg == null) return "";
+                return (cfg.Name ?? "").Trim();
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// 把文档切到指定配置。已经在那个配置上就不动（切换 = 一次完整重建，很贵）。
+        /// 返回 true 表示"现在确实站在这个配置上"。
+        /// </summary>
+        public static bool ShowConfiguration(IModelDoc2 doc, string name)
+        {
+            if (doc == null || string.IsNullOrEmpty(name)) return false;
+
+            string active = GetActiveConfiguration(doc);
+            if (string.Equals(active, name, StringComparison.OrdinalIgnoreCase)) return true;
+
+            try
+            {
+                return doc.ShowConfiguration2(name);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        #endregion
+
         #region 内部实现
 
         /// <summary>
@@ -267,6 +348,9 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             /// <summary>读到的值（已 Trim）；空字符串表示没值</summary>
             public string Value = "";
 
+            /// <summary>属性名原始列表，只给诊断文件使用</summary>
+            public string NamesDump = "";
+
             /// <summary>「自定义」里有【零件类型】这个名字（即使值是空的）</summary>
             public bool Exists;
 
@@ -295,18 +379,18 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             public int Unloaded;
 
             /// <summary>
-            /// 按「文件路径 + 作用域」缓存读取结果。
-            /// 阵列、镜像、同零件多次引用都指向同一个文件，缓存能省掉大量重复读取。
-            /// </summary>
-            public Dictionary<string, ScopeRead> ScopeCache =
-                new Dictionary<string, ScopeRead>(StringComparer.OrdinalIgnoreCase);
-
-            /// <summary>
-            /// 按「文件路径 + 组件引用的配置」缓存整份探查结论。
+            /// 按文件路径缓存整份探查结论（当前只读文档级，与组件引用的配置无关）。
             /// 同一个零件被 10 个阵列实例引用时，只需要真正读一次。
             /// </summary>
             public Dictionary<string, PropProbe> ProbeCache =
                 new Dictionary<string, PropProbe>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>
+            /// 同一个零件文件只查一次配置名列表，供诊断文件复用。
+            /// 阵列、镜像和多次插入会重复引用同一文件；这一步能省掉大量重复的 COM 调用。
+            /// </summary>
+            public Dictionary<string, string> ConfigListCache =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             /// <summary>已经进过清单的组件实例路径，用于递归和补扫之间去重</summary>
             public HashSet<string> Visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -529,6 +613,26 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             rec.Config = cfg;
             rec.Hierarchy = parentHierarchy + " / " + name;
 
+            // ---- 记下"在这个配置下它是不是露出来的" ----
+            // 这两个状态是按**当前激活配置**算的：扫描开始时若用户指定了配置，库里就是那个配置。
+            // 压缩和隐藏分开记，提示文字里能说清"压缩 3 个、隐藏 5 个"，
+            // 用户才知道该去处理哪一类（两者的处理方式在 SolidWorks 里不一样）。
+            try
+            {
+                int st = comp.GetSuppression();
+                rec.Suppressed = (st == (int)swComponentSuppressionState_e.swComponentSuppressed);
+            }
+            catch { }
+
+            try
+            {
+                // Visible 在 COM 签名里是 int（false=0），C# 转过来也是 int，
+                // 直接写 !comp.Visible 编译不过
+                rec.Hidden = (comp.Visible == 0);
+            }
+            catch { }
+
+
             // ---- 记住"怎么再找到这个组件"，写入属性时要用 ----
             // SolidWorks 没有直接的"实例路径"方法，用 ComponentLocator 从父级一路串出来：
             // 总装-1/机架-2/底板-1，同零件多实例时也不会混淆。
@@ -620,9 +724,18 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             if (model != null)
             {
-                ScopeRead b = ReadScopeCached(model, rec.FilePath, "", ctx.PropertyName, ctx);
-                namesDoc = b.NamesDump;
-                vDoc = b.Value;
+                if (probe != null)
+                {
+                    namesDoc = probe.NamesDump;
+                    vDoc = probe.Value;
+                }
+                else
+                {
+                    // 正常扫描不会走到这里；保留兜底，保证诊断字段仍然有值。
+                    ScopeRead b = ReadScope(model, "", ctx.PropertyName);
+                    namesDoc = b.NamesDump;
+                    vDoc = b.Value;
+                }
             }
 
             ctx.Diag.Append(ctx.DiagNo).Append('\t')
@@ -636,24 +749,40 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 .Append("value=").Append(probe == null ? "" : probe.Value).Append('\t')
                 .Append("vDoc=").Append(vDoc).Append('\t')
                 .Append("namesDoc=[").Append(namesDoc).Append("]\t")
-                .Append("configs=[").Append(ConfigList(model)).Append(']')
+                .Append("configs=[").Append(ConfigList(rec.FilePath, model, ctx)).Append(']')
                 .Append("\r\n");
         }
 
-        /// <summary>模型的全部配置名，逗号分隔</summary>
-        private static string ConfigList(IModelDoc2 model)
+        /// <summary>
+        /// 模型的全部配置名，逗号分隔。
+        /// 配置列表取决于磁盘上的模型文件，与组件实例无关，所以按文件路径缓存。
+        /// </summary>
+        private static string ConfigList(string filePath, IModelDoc2 model, Context ctx)
         {
             if (model == null) return "";
+
+            if (!string.IsNullOrEmpty(filePath))
+            {
+                string cached;
+                if (ctx != null && ctx.ConfigListCache.TryGetValue(filePath, out cached))
+                    return cached;
+            }
+
+            string result = "";
             try
             {
                 string[] names = ToStringArray(model.GetConfigurationNames());
-                if (names == null) return "";
-                return string.Join(",", names);
+                if (names != null) result = string.Join(",", names);
             }
             catch
             {
-                return "";
+                result = "";
             }
+
+            if (!string.IsNullOrEmpty(filePath) && ctx != null)
+                ctx.ConfigListCache[filePath] = result;
+
+            return result;
         }
 
         /// <summary>把诊断写到桌面，返回文件路径（失败返回空字符串）</summary>
@@ -670,24 +799,26 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             string file = System.IO.Path.Combine(dir, "ConvenientToolbox-诊断.txt");
 
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("=== ConvenientToolbox 扫描诊断 ===");
-            sb.AppendLine("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-            sb.AppendLine("文档: " + result.DocumentTitle);
-            sb.AppendLine("路径: " + result.DocumentPath);
-            sb.AppendLine("零部件总数: " + result.Records.Count + "（补扫 " + result.Supplemented + "）");
-            sb.AppendLine("属性不存在: " + result.MissingProperty +
-                          "   值为空: " + result.EmptyProperty +
-                          "   模型未加载: " + result.UnloadedParts +
-                          "   属性表读取失败: " + result.ReadFailed);
-            sb.AppendLine();
-            sb.AppendLine("说明：插件只读文档级（属性对话框的「自定义」选项卡），不看「配置特定」。");
-            sb.AppendLine("列: 序号\t名称\t文件路径\t引用配置\t类型\t压缩\t模型\texists(自定义里有没有)\tvalue(读到的值)\tvDoc(自定义的值)\tnamesDoc(自定义的属性名列表)\tconfigs");
-            sb.Append(ctx.Diag.ToString());
-
             try
             {
-                System.IO.File.WriteAllText(file, sb.ToString(), Encoding.UTF8);
+                // 直接一次性写文件，避免再把整套诊断复制成第二个 StringBuilder 和最终 string。
+                // Encoding.UTF8 与原来的 File.WriteAllText(..., Encoding.UTF8) 一致，文件内容不变。
+                using (System.IO.StreamWriter writer = new System.IO.StreamWriter(file, false, Encoding.UTF8))
+                {
+                    writer.WriteLine("=== ConvenientToolbox 扫描诊断 ===");
+                    writer.WriteLine("时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                    writer.WriteLine("文档: " + result.DocumentTitle);
+                    writer.WriteLine("路径: " + result.DocumentPath);
+                    writer.WriteLine("零部件总数: " + result.Records.Count + "（补扫 " + result.Supplemented + "）");
+                    writer.WriteLine("属性不存在: " + result.MissingProperty +
+                                     "   值为空: " + result.EmptyProperty +
+                                     "   模型未加载: " + result.UnloadedParts +
+                                     "   属性表读取失败: " + result.ReadFailed);
+                    writer.WriteLine();
+                    writer.WriteLine("说明：插件只读文档级（属性对话框的「自定义」选项卡），不看「配置特定」。");
+                    writer.WriteLine("列: 序号\t名称\t文件路径\t引用配置\t类型\t压缩\t模型\texists(自定义里有没有)\tvalue(读到的值)\tvDoc(自定义的值)\tnamesDoc(自定义的属性名列表)\tconfigs");
+                    writer.Write(ctx.Diag);
+                }
                 return file;
             }
             catch
@@ -998,39 +1129,43 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             string cacheKey = null;
             if (!string.IsNullOrEmpty(filePath))
             {
-                cacheKey = filePath + "|doc";
+                cacheKey = filePath;
                 PropProbe cached;
                 if (ctx.ProbeCache.TryGetValue(cacheKey, out cached)) return cached;
             }
 
-            ScopeRead s = ReadScopeCached(model, filePath, "", propertyName, ctx);
+            ScopeRead s = ReadScope(model, "", propertyName);
 
             probe.Accessible = s.Accessible;
             probe.Exists = s.HasName;
             probe.Value = s.Value;
+            probe.NamesDump = s.NamesDump;
 
             if (cacheKey != null) ctx.ProbeCache[cacheKey] = probe;
             return probe;
         }
 
-        /// <summary>读属性；同一个「文件+作用域」只真读一次（当前调用只传文档级 ""）</summary>
-        private static ScopeRead ReadScopeCached(IModelDoc2 model, string filePath, string scope,
-                                                 string propertyName, Context ctx)
+        /// <summary>
+        /// 只读"这个文档自己"的【零件类型】（文档级）。
+        ///
+        /// 配置整理要判断"这个装配体是不是整体件"（类型不是「装配体」），
+        /// 那需要不经过扫描、直接问文档。复用同一套读取逻辑，避免两处判断口径不一致
+        /// （Get4 把属性名当值返回这个坑在 ReadScope 里已经挡过了）。
+        /// </summary>
+        public static string ReadOwnType(IModelDoc2 doc, string propertyName)
         {
-            string key = null;
+            if (doc == null) return "";
 
-            if (!string.IsNullOrEmpty(filePath))
+            try
             {
-                key = filePath + "|" + (scope == null ? "" : scope);
-
-                ScopeRead cached;
-                if (ctx.ScopeCache.TryGetValue(key, out cached)) return cached;
+                ScopeRead s = ReadScope(doc, "", propertyName);
+                if (!s.HasName) return "";
+                return (s.Value == null ? "" : s.Value.Trim());
             }
-
-            ScopeRead v = ReadScope(model, scope, propertyName);
-
-            if (key != null) ctx.ScopeCache[key] = v;
-            return v;
+            catch
+            {
+                return "";
+            }
         }
 
         /// <summary>

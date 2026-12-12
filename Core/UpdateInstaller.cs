@@ -311,11 +311,19 @@ namespace ConvenientToolbox.Core
         #region 生成替换脚本并启动
 
         /// <summary>
-        /// 生成 .bat 并以管理员身份启动。
-        /// 成功返回 true 后，调用方要立刻把 SolidWorks 关掉（ExitApp）——
-        /// 脚本会等进程消失再替换文件，等不到就强制结束。
+        /// 启动"更新执行器"。
+        ///
+        /// 【为什么不再用 .bat】以前的做法是生成一个 apply-update.bat 并正常窗口启动，
+        /// 用户看到的是一个黑窗口在滚命令、最后还要按任意键。它确实能干活，
+        /// 但对用户来说是"程序跑到外面去了"：进度看不见、结果看不懂、还挡在屏幕中间。
+        /// 现在改成启动一个带界面的小程序（UpdateRunner.exe，随安装包一起分发）：
+        /// 同样在 SolidWorks 退出后干活，但每一步做什么、做到哪儿、成没成，全在窗口里写清楚。
+        ///
+        /// 【第一次更新的兼容】老版本安装目录里没有 UpdateRunner.exe，
+        /// 但**新版本的压缩包里带**（解压在 StageDir）。所以直接从 StageDir 启动它，
+        /// 第一次升级就能用上新执行器。万一包里也没有，才回退到旧的 bat（隐藏窗口运行）。
         /// </summary>
-        public static bool Launch(UpdatePlan plan, out string error)
+        public static bool Launch(UpdatePlan plan, string swExe, out string error)
         {
             error = "";
 
@@ -325,6 +333,52 @@ namespace ConvenientToolbox.Core
                 return false;
             }
 
+            // ---------- 首选：带界面的执行器 ----------
+            try
+            {
+                string runner = Path.Combine(plan.StageDir, "UpdateRunner.exe");
+
+                if (File.Exists(runner))
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = runner;
+                    psi.WorkingDirectory = plan.StageDir;
+                    psi.Arguments = "--update"
+                                    + " --target " + Quote(plan.TargetDir)
+                                    + " --stage " + Quote(plan.StageDir)
+                                    + " --backup " + Quote(plan.BackupDir)
+                                    + " --sw " + Quote(swExe ?? "")
+                                    + " --from " + Quote(AppVersion.Value)
+                                    + " --to " + Quote(plan.VersionText);
+                    psi.UseShellExecute = true;
+                    psi.Verb = "runas";                 // 需要管理员权限；manifest 里也声明了
+                    psi.WindowStyle = ProcessWindowStyle.Normal;
+
+                    Process.Start(psi);
+
+                    UpdateChecker.Log("已启动更新执行器（带界面）：" + runner);
+                    return true;
+                }
+
+                UpdateChecker.Log("更新包里没有 UpdateRunner.exe，回退到脚本方式");
+            }
+            catch (Win32Exception we)
+            {
+                if (we.NativeErrorCode == 1223)
+                {
+                    error = "你取消了权限请求，更新没有开始。";
+                    UpdateChecker.Log("用户取消 UAC：" + error);
+                    return false;
+                }
+
+                UpdateChecker.Log("启动更新执行器失败，尝试回退：" + we.Message);
+            }
+            catch (Exception ex)
+            {
+                UpdateChecker.Log("启动更新执行器异常，尝试回退：" + ex.Message);
+            }
+
+            // ---------- 回退：旧脚本，但隐藏窗口、不等待按键 ----------
             try
             {
                 string cmdPath = Path.Combine(WorkDir, "apply-update.bat");
@@ -334,17 +388,16 @@ namespace ConvenientToolbox.Core
                 psi.FileName = cmdPath;
                 psi.WorkingDirectory = WorkDir;
                 psi.UseShellExecute = true;
-                psi.Verb = "runas";          // 请求管理员权限（RegAsm 要写 HKLM）
-                psi.WindowStyle = ProcessWindowStyle.Normal;
+                psi.Verb = "runas";
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
 
                 Process.Start(psi);
 
-                UpdateChecker.Log("已启动更新脚本，接下来自动关闭 SolidWorks：" + cmdPath);
+                UpdateChecker.Log("已启动回退脚本（隐藏窗口）：" + cmdPath);
                 return true;
             }
             catch (Win32Exception we)
             {
-                // 用户在 UAC 弹窗上点了"否"
                 error = we.NativeErrorCode == 1223
                     ? "你取消了权限请求，更新没有开始。"
                     : "启动更新程序失败：" + we.Message;
@@ -357,6 +410,12 @@ namespace ConvenientToolbox.Core
                 UpdateChecker.Log("启动更新脚本异常：" + ex.Message);
                 return false;
             }
+        }
+
+        private static string Quote(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "\"\"";
+            return "\"" + s.TrimEnd('\\') + "\"";
         }
 
         /// <summary>
@@ -435,7 +494,7 @@ namespace ConvenientToolbox.Core
             sb.AppendLine("echo    现在可以重新打开 SolidWorks 了。");
             sb.AppendLine("echo ==========================================================");
             sb.AppendLine("echo.");
-            sb.AppendLine("pause");
+            sb.AppendLine("timeout /t 3 >nul");
             sb.AppendLine("exit /b 0");
             sb.AppendLine("");
             sb.AppendLine(":failed");
@@ -447,7 +506,7 @@ namespace ConvenientToolbox.Core
             sb.AppendLine("echo    已尝试还原。若 SolidWorks 里插件消失，请手动运行「注册插件.bat」。");
             sb.AppendLine("echo    常见原因：文件夹是只读的、被安全软件锁住、安装目录在 Program Files 下而没给权限。");
             sb.AppendLine("echo.");
-            sb.AppendLine("pause");
+            sb.AppendLine("timeout /t 8 >nul");
             sb.AppendLine("exit /b 1");
 
             return sb.ToString();

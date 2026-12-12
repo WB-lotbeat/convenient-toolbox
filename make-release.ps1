@@ -79,6 +79,16 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item "$binDir\*.dll" $stage -Force
 Copy-Item (Join-Path $src "release\*") $stage -Force
 
+# 带界面的更新/卸载执行器（Runner\bin\UpdateRunner.exe）。
+# 必须放进包：第一次更新时安装目录里还没有它，插件会直接从解压目录启动它。
+$runner = Join-Path $src "Runner\bin\UpdateRunner.exe"
+if (-not (Test-Path $runner)) {
+    Write-Host "[错误] 找不到 $runner —— 先编译 Runner\UpdateRunner.csproj" -ForegroundColor Red
+    Stop-Here; exit 1
+}
+Copy-Item $runner (Join-Path $stage "UpdateRunner.exe") -Force
+Copy-Item $runner (Join-Path $stage "卸载插件.exe") -Force
+
 # 双保险：万一混进 pdb/tlb 就删掉。只删"确实存在"的，
 # 不对不存在的路径调用 Remove-Item（有的安全策略会因此直接报错）
 $junk = @("ConvenientToolbox.pdb", "ConvenientToolbox.tlb") |
@@ -93,6 +103,8 @@ $must = @(
     "SolidWorks.Interop.swconst.dll",
     "SolidWorks.Interop.swpublished.dll",
     "solidworkstools.dll",
+    "UpdateRunner.exe",
+    "卸载插件.exe",
     "注册插件.bat",
     "卸载插件.bat",
     "安装说明.txt"

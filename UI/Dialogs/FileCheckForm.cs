@@ -483,52 +483,60 @@ namespace ConvenientToolbox.UI.Dialogs
         {
             if (result == null) return;
 
-            // 会重填：补完零件类型后要就地刷新，不清空就会在旧行后面又追加一遍
-            if (grid.Rows.Count > 0) grid.Rows.Clear();
-
-            List<FileCheckIssue> sorted = new List<FileCheckIssue>(result.Issues);
-            sorted.Sort(CompareIssue);
-
-            int shown = 0;
-
-            foreach (FileCheckIssue it in sorted)
+            grid.SuspendLayout();
+            try
             {
-                if (shown >= MaxRows) break;
+                // 会重填：补完零件类型后要就地刷新，不清空就会在旧行后面又追加一遍
+                if (grid.Rows.Count > 0) grid.Rows.Clear();
 
-                string text = it.Message;
-                if (!string.IsNullOrEmpty(it.FixHint)) text += "（建议：" + it.FixHint + "）";
+                List<FileCheckIssue> sorted = new List<FileCheckIssue>(result.Issues);
+                sorted.Sort(CompareIssue);
 
-                int i = grid.Rows.Add(SeverityText(it.Severity), it.Category, it.Target, text);
-                DataGridViewRow row = grid.Rows[i];
+                int shown = 0;
 
-                if (it.Severity == FileCheckSeverity.Error)
+                foreach (FileCheckIssue it in sorted)
                 {
-                    row.Cells[0].Style.ForeColor = Theme.Danger;
-                    row.Cells[0].Style.Font = Theme.BodyBold;
-                }
-                else if (it.Severity == FileCheckSeverity.Warn)
-                {
-                    row.Cells[0].Style.ForeColor = Theme.Warning;
-                }
-                else
-                {
-                    row.Cells[0].Style.ForeColor = Theme.TextMuted;
+                    if (shown >= MaxRows) break;
+
+                    string text = it.Message;
+                    if (!string.IsNullOrEmpty(it.FixHint)) text += "（建议：" + it.FixHint + "）";
+
+                    int i = grid.Rows.Add(SeverityText(it.Severity), it.Category, it.Target, text);
+                    DataGridViewRow row = grid.Rows[i];
+
+                    if (it.Severity == FileCheckSeverity.Error)
+                    {
+                        row.Cells[0].Style.ForeColor = Theme.Danger;
+                        row.Cells[0].Style.Font = Theme.BodyBold;
+                    }
+                    else if (it.Severity == FileCheckSeverity.Warn)
+                    {
+                        row.Cells[0].Style.ForeColor = Theme.Warning;
+                    }
+                    else
+                    {
+                        row.Cells[0].Style.ForeColor = Theme.TextMuted;
+                    }
+
+                    row.Cells[2].ToolTipText = it.FilePath;
+                    row.Cells[3].ToolTipText = text;
+
+                    shown++;
                 }
 
-                row.Cells[2].ToolTipText = it.FilePath;
-                row.Cells[3].ToolTipText = text;
+                if (sorted.Count > MaxRows)
+                {
+                    int i = grid.Rows.Add("", "…", "还有 " + (sorted.Count - MaxRows) + " 条",
+                        "列表只显示前 " + MaxRows + " 条。完整的计划表和导出的日志里有全部信息。");
+                    grid.Rows[i].Cells[0].Style.ForeColor = Theme.TextMuted;
+                }
 
-                shown++;
+                grid.ClearSelection();
             }
-
-            if (sorted.Count > MaxRows)
+            finally
             {
-                int i = grid.Rows.Add("", "…", "还有 " + (sorted.Count - MaxRows) + " 条",
-                    "列表只显示前 " + MaxRows + " 条。完整的计划表和导出的日志里有全部信息。");
-                grid.Rows[i].Cells[0].Style.ForeColor = Theme.TextMuted;
+                grid.ResumeLayout();
             }
-
-            grid.ClearSelection();
         }
 
         /// <summary>排序：Error → Warn → Info；同级别按类别名排（同类问题挨在一起好读）</summary>

@@ -209,6 +209,16 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 }
             }
 
+            // 【整体件规则】顶层装配体自己填的类型如果不是「装配体」，
+            // 那它就是一个"整体件"：它内部所有零件/子装配，不管各自填的是什么类型，
+            // 一律按这个类型归类（连同它本人在上级眼里也是这个类型）。
+            // 典型场景：把一台外购的小总成当成一个「外购件」，不希望它被拆开归到加工件/钣金件里。
+            string topOverride = UnitTypeOf(top);
+            if (topOverride.Length > 0)
+            {
+                rep.Notes.Add("顶层装配体的类型是「" + topOverride + "」，内部所有零部件都按「" + topOverride + "」归类（不再看各自的类型）");
+            }
+
             Report(progress, 2, "准备生成配置…");
 
             // ---------- 先记下"运行前已经开着哪些文档" ----------
@@ -219,7 +229,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             // ---------- 开始自底向上处理 ----------
             try
             {
-                ProcessAssembly(ctx, top, "", 1);
+                ProcessAssembly(ctx, top, "", 1, topOverride);
             }
             catch (Exception ex)
             {
@@ -325,6 +335,17 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
             public int EstDocs = 1;
             public int DocsDone;
+
+            /// <summary>
+            /// 当前这个装配体文件已经处理到第几步 / 一共几步。
+            ///
+            /// 【为什么要这个】原来的百分比只看"处理完几个装配体"：
+            /// 一个总装里 4 个子装配，每个子装配要刷 6 个配置、每个配置要遍历几百个组件，
+            /// 于是进度条会在 27% 上一动不动好几分钟 —— 用户以为卡死了。
+            /// 加上文档内步数后，同一个百分比格子里也会缓慢往前走。
+            /// </summary>
+            public int CurStep;
+            public int CurTotal = 1;
             public string OriginalTopConfig = "";
 
             /// <summary>
@@ -351,7 +372,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
         /// <summary>处理一个装配体文件：先递归子装配，再建配置、逐配置设压缩态。</summary>
         /// <param name="parentPath">这个装配体在顶层的实例路径前缀，用来拼虚拟件的实例路径</param>
-        private static void ProcessAssembly(Ctx ctx, IModelDoc2 doc, string parentPath, int depth)
+        private static void ProcessAssembly(Ctx ctx, IModelDoc2 doc, string parentPath, int depth,
+                                            string overrideType)
         {
             if (ctx.Stopped || doc == null) return;
 
@@ -375,6 +397,10 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             ctx.Report.Assemblies++;
 
             string shortName = file.Length > 0 ? SafeFileName(file) : SafeTitle(doc);
+
+            // 每个装配体的处理步数：清旧配置 + 建配置 + 逐类型刷新 + 重建保存
+            ctx.CurStep = 0;
+            ctx.CurTotal = Math.Max(1, ctx.Types == null ? 1 : ctx.Types.Count) + 3;
             Report(ctx.Progress, Percent(ctx), "处理装配体：" + shortName);
 
             // 后面所有 SetComponentState / SetSuppression2 都只对"激活文档"生效，
@@ -404,7 +430,20 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                     continue;
                 }
 
-                ProcessAssembly(ctx, childDoc, JoinPath(parentPath, SafeName(sub)), depth + 1);
+                // 子装配如果自己是整体件（类型不是「装配体」），它的内部也必须按它归类；
+                // 已经在整体件里（overrideType 非空）时，后代的类型一律沿用最上层那个 —— 
+                // 嵌套的"外购件里套加工件"不该把里层再拆出来。
+                string childOverride = overrideType.Length > 0
+                    ? overrideType
+                    : UnitTypeOf(ctx, sub, parentPath);
+
+                if (childOverride.Length > 0 && overrideType.Length == 0)
+                {
+                    AddNote(ctx, SafeName(sub) + " 是整体件（类型：" + childOverride +
+                                    "），它内部的零部件按「" + childOverride + "」归类");
+                }
+
+                ProcessAssembly(ctx, childDoc, JoinPath(parentPath, SafeName(sub)), depth + 1, childOverride);
             }
 
             ctx.Report.SubAssemblies += subs.Count;
@@ -445,7 +484,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             // ---------- 4. 逐配置刷状态（默认 + 每个类型） ----------
             bool changed = (deleted > 0) || (created > 0);
 
-            if (ApplyConfig(ctx, doc, def, true, parentPath)) changed = true;
+            if (ApplyConfig(ctx, doc, def, true, parentPath, overrideType)) changed = true;
 
             foreach (string t in ctx.Types)
             {
@@ -454,7 +493,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
                 if (!ContainsText(configs, t)) continue;   // 没建成（比如上面被跳过了）
 
-                if (ApplyConfig(ctx, doc, t, false, parentPath)) changed = true;
+                if (ApplyConfig(ctx, doc, t, false, parentPath, overrideType)) changed = true;
             }
 
             // ---------- 5. 重建 + 保存 ----------
@@ -475,6 +514,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             }
 
             ctx.DocsDone++;
+            ctx.CurStep = ctx.CurTotal;   // 表示这个文档彻底完成，百分比不会因为下面归零而回退
             AddNote(ctx, shortName + "：配置 " + configs.Length + " 个，子组件 " + comps.Count + " 个");
         }
 
@@ -707,7 +747,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
         /// <param name="cfgName">要处理的配置名</param>
         /// <param name="isDefault">是不是默认配置（默认配置全解压）</param>
         private static bool ApplyConfig(Ctx ctx, IModelDoc2 doc, string cfgName,
-                                        bool isDefault, string parentPath)
+                                        bool isDefault, string parentPath, string overrideType)
         {
             if (ctx.Stopped) return false;
             if (cfgName == null || cfgName.Length == 0) return false;
@@ -724,6 +764,7 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             }
 
             // 进度条上把"哪个文件的哪个配置"写出来，用户能看出卡在哪一步
+            ctx.CurStep++;
             Report(ctx.Progress, Percent(ctx),
                    "刷新配置：" + SafeFileName(SafePath(doc)) + " → " + cfgName);
 
@@ -745,21 +786,49 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
                 if (IsAssemblyFile(SafePathOf(c)))
                 {
-                    // 子装配本体永不压缩 —— 它的内部由它自己的同名配置决定
+                    // 子装配在本配置里"该不该显示"：
+                    //   · 普通子装配（类型=「装配体」或没填）—— 本体永不压缩，内部由它自己的同名配置决定；
+                    //   · 整体件子装配（类型是外购件/加工件这类）—— 它就是一个"大零件"，
+                    //     跟着类型走：只在同名配置里露脸，其余配置一律压掉。
+                    //   · 本身已经在整体件里（overrideType 非空）—— 内部一切同属该类型，同样跟着走。
+                    string asmType = overrideType.Length > 0
+                        ? overrideType
+                        : UnitTypeOf(ctx, c, parentPath);
+
+                    if (asmType.Length > 0)
+                    {
+                        bool keepUnit = isDefault || TextEq(asmType, cfgName);
+                        if (keepUnit)
+                        {
+                            subNames.Add(n);       // 露出时也要把它的参考配置切到本配置
+                            resolveNames.Add(n);
+                        }
+                        else
+                        {
+                            suppressNames.Add(n);
+                        }
+                        continue;
+                    }
+
                     subNames.Add(n);
                     continue;
                 }
 
                 // 默认配置全解压；类型配置里"类型==本配置"的留着，其余（含没填类型）压掉。
                 // 「装配体」配置也走这里：零件的类型不可能叫「装配体」，于是全部进压缩堆。
-                bool keep = isDefault || TextEq(TypeOf(ctx, c, parentPath), cfgName);
+                // 整体件里的零件不看自己的属性，一律用上层传下来的类型。
+                string effType = overrideType.Length > 0 ? overrideType : TypeOf(ctx, c, parentPath);
+                bool keep = isDefault || TextEq(effType, cfgName);
                 if (keep) resolveNames.Add(n);
                 else suppressNames.Add(n);
             }
 
-            // 子装配本体永不压缩：它可能在上一次运行里被压掉了，这里明确要求解压。
-            // （解压只是"本体显示"，它内部显示什么由 ReferencedConfiguration 决定）
-            resolveNames.AddRange(subNames);
+            // 子装配本体要明确解压（可能在上一次运行里被压掉了）。
+            // 去重：整体件那批的 subNames 已经在上面加过 resolveNames 了，重复下发会白跑一趟。
+            foreach (string sn in subNames)
+            {
+                if (!ContainsText(resolveNames, sn)) resolveNames.Add(sn);
+            }
 
             // ---- 只对有差异的组件下指令 ----
             bool changed = WriteStates(ctx, doc, index, suppressNames, resolveNames, cfgName);
@@ -1555,6 +1624,37 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             }
         }
 
+        /// <summary>
+        /// 顶层文档"是不是整体件"：它自己填的类型非空、且不是「装配体」时，返回该类型。
+        /// 直接问文档（不依赖扫描结果）—— 顶层装配体不在"组件"列表里，扫描记录里没有它。
+        /// </summary>
+        private static string UnitTypeOf(IModelDoc2 doc)
+        {
+            try
+            {
+                string t = PartScanner.ReadOwnType(doc, PartTypeCatalog.PropertyName);
+                if (string.IsNullOrEmpty(t)) return "";
+                if (TextEq(t, PartTypeCatalog.AssemblyType)) return "";
+                return t.Trim();
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// 子装配组件"是不是整体件"：是则返回它的类型，否则返回 ""（= 普通子装配）。
+        /// 用扫描记录里的类型判断 —— 扫描时读的就是这个装配体文档自己的【零件类型】。
+        /// </summary>
+        private static string UnitTypeOf(Ctx ctx, IComponent2 comp, string parentPath)
+        {
+            string t = TypeOf(ctx, comp, parentPath);
+            if (string.IsNullOrEmpty(t)) return "";
+            if (TextEq(t, PartTypeCatalog.AssemblyType)) return "";
+            return t.Trim();
+        }
+
         /// <summary>取某个组件的零件类型：先按文件路径查，虚拟件再按实例路径查</summary>
         private static string TypeOf(Ctx ctx, IComponent2 comp, string parentPath)
         {
@@ -1608,7 +1708,22 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
 
         private static int Percent(Ctx ctx)
         {
-            double ratio = (double)ctx.DocsDone / Math.Max(1, ctx.EstDocs);
+            int docs = Math.Max(1, ctx.EstDocs);
+
+            double done = (double)ctx.DocsDone / docs;
+
+            // 当前文档内部的完成比例，折算成"一个文档"的份额
+            double cur = 0.0;
+            if (ctx.CurTotal > 0)
+            {
+                cur = (double)ctx.CurStep / ctx.CurTotal / docs;
+                if (cur > 1.0 / docs) cur = 1.0 / docs;
+                if (cur < 0) cur = 0;
+            }
+
+            double ratio = done + cur;
+            if (ratio > 1.0) ratio = 1.0;
+
             int pct = 5 + (int)(90 * ratio);
             if (pct > 95) pct = 95;
             return pct;

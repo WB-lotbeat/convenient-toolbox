@@ -40,14 +40,14 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 IComponent2 cur = comp;
                 int guard = 0;
 
-                // 从自己往上走，每级名字插到最前面，最后自然是从上到下的顺序
+                // 从自己往上走，先按"自己→父级"收集，最后反转成"父级→自己"
                 while (cur != null && guard++ < MaxDepth)
                 {
                     string n = "";
                     try { n = cur.Name2; } catch { n = ""; }
                     if (string.IsNullOrEmpty(n)) n = "?";
 
-                    parts.Insert(0, n);
+                    parts.Add(n);
 
                     // 顶层组件的父级是 null，循环自然结束
                     try { cur = cur.GetParent() as IComponent2; }
@@ -55,7 +55,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
                 }
 
                 if (parts.Count == 0) return "";
-                return string.Join("/", parts.ToArray());
+                parts.Reverse();
+                return string.Join("/", parts);
             }
             catch
             {

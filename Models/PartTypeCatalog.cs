@@ -1,3 +1,5 @@
+using System;
+
 namespace ConvenientToolbox.Models
 {
     /// <summary>
@@ -50,7 +52,20 @@ namespace ConvenientToolbox.Models
         /// </summary>
         public static string[] DefaultWhitelist()
         {
-            return new string[] { "钣金件", "外购件", "加工件", "厂标件", "装配体" };
+            return new string[] { "钣金件", "外购件", "加工件", "厂标件", AssemblyType };
+        }
+
+        /// <summary>
+        /// 某个类型"出厂默认"是否生成同名配置。
+        ///
+        /// 只有「装配体」是 false：子装配填「装配体」只是给类型做标识，
+        /// 在装配体里再为它单开一个"只显示子装配"的配置没有意义 ——
+        /// 那会把用户真正要的整机视图切成两半。其余类型默认都生成。
+        /// </summary>
+        public static bool DefaultGeneratesConfig(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName)) return true;
+            return !string.Equals(typeName.Trim(), AssemblyType, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

@@ -239,6 +239,15 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             }
         }
 
+        /// <summary>开始一次新检查时清掉上一份装配留下的判断，避免长期使用后缓存无限增长。</summary>
+        public static void ResetToolboxCache()
+        {
+            lock (ToolboxLock)
+            {
+                ToolboxCache.Clear();
+            }
+        }
+
         /// <summary>路径 → 是否 Toolbox 件。检查阶段填，规划器和保存动作都读它</summary>
         private static readonly Dictionary<string, bool> ToolboxCache =
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);

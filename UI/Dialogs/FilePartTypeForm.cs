@@ -408,22 +408,30 @@ namespace ConvenientToolbox.UI.Dialogs
 
         private void FillGrid(bool showAll)
         {
-            _grid.Rows.Clear();
-            _shown.Clear();
-
-            foreach (PartRecord r in _all)
+            _grid.SuspendLayout();
+            try
             {
-                if (!showAll && FileCheckPartType.Classify(r, _whitelist) == PartTypeState.Ok) continue;
+                _grid.Rows.Clear();
+                _shown.Clear();
 
-                int i = _grid.Rows.Add(DisplayOf(r.EffectiveType), r.Name, r.Hierarchy, ExplainOf(r));
-                DataGridViewRow row = _grid.Rows[i];
-                row.Tag = r;
+                foreach (PartRecord r in _all)
+                {
+                    if (!showAll && FileCheckPartType.Classify(r, _whitelist) == PartTypeState.Ok) continue;
 
-                row.Cells[1].ToolTipText = string.IsNullOrEmpty(r.FilePath) ? "" : r.FilePath;
-                row.Cells[2].ToolTipText = r.Hierarchy;
+                    int i = _grid.Rows.Add(DisplayOf(r.EffectiveType), r.Name, r.Hierarchy, ExplainOf(r));
+                    DataGridViewRow row = _grid.Rows[i];
+                    row.Tag = r;
 
-                StyleRow(row);
-                _shown.Add(r);
+                    row.Cells[1].ToolTipText = string.IsNullOrEmpty(r.FilePath) ? "" : r.FilePath;
+                    row.Cells[2].ToolTipText = r.Hierarchy;
+
+                    StyleRow(row);
+                    _shown.Add(r);
+                }
+            }
+            finally
+            {
+                _grid.ResumeLayout();
             }
 
             _grid.ClearSelection();

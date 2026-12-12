@@ -115,7 +115,8 @@ namespace ConvenientToolbox.Tabs.ConfigOrganizer
             foreach (string t in PartTypeCatalog.DefaultWhitelist())
             {
                 _items.Add(t);
-                _generate[t] = true;
+                // 「装配体」默认不生成配置，其余默认生成（规则在 PartTypeCatalog 里，只写一处）
+                _generate[t] = PartTypeCatalog.DefaultGeneratesConfig(t);
             }
 
             Save();
