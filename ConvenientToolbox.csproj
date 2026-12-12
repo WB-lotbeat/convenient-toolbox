@@ -197,6 +197,7 @@
     <Compile Include="Tabs\FileOrganizer\FileCheckPartType.cs" />
     <Compile Include="Tabs\FileOrganizer\FileOrgExternalizer.cs" />
     <Compile Include="Tabs\FileOrganizer\FileOrgDocGuard.cs" />
+    <Compile Include="Tabs\FileOrganizer\FileOrgCleaner.cs" />
     <!-- 执行（M2/M3）：Pack and Go 复制 → 引用校验 → 删源 -->
     <Compile Include="Tabs\FileOrganizer\FileOrgExecutor.cs" />
     <Compile Include="Tabs\FileOrganizer\FileOrgVerifier.cs" />

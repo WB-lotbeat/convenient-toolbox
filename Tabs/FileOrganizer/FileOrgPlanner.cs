@@ -759,6 +759,12 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
 
         private static void FinishEntry(FileOrgEntry e, string targetRoot)
         {
+            // 路径里可能带着 %SystemDrive% 这类未展开的环境变量（SolidWorks 某些缓存/参考
+            // 路径就是这么给的）。不展开的话，拼出来的目标目录里会真的多出一个叫
+            // "%SystemDrive%" 的文件夹。先展开，再谈别的。
+            e.SourcePath = FileCheckUtil.ExpandEnv(e.SourcePath);
+            e.TargetPath = FileCheckUtil.ExpandEnv(e.TargetPath);
+
             if (string.IsNullOrEmpty(e.TargetPath))
             {
                 e.TargetRelative = "";
@@ -773,11 +779,38 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
             }
             e.TargetRelative = rel.TrimStart('\\', '/');
 
+            // 目标必须落在整理范围内。落在范围外只可能是路径算错了（未展开的变量、
+            // 别的盘符、系统缓存目录……），这时绝不能去建目录 —— 用户会在自己的项目
+            // 文件夹里看到一串莫名其妙的层级，还得手工删。
+            if (!string.IsNullOrEmpty(targetRoot) && !FileCheckUtil.IsUnder(targetRoot, e.TargetPath))
+            {
+                bool moving = e.Action == FileOrgAction.Copy || e.Action == FileOrgAction.Move ||
+                              e.Action == FileOrgAction.Shared;
+
+                if (moving)
+                {
+                    e.Action = FileOrgAction.Skip;
+                    e.Reason += "；目标路径不在整理范围内（" + e.TargetPath + "），已跳过，不会建任何文件夹";
+                }
+            }
+
             if (e.TargetPath.Length > MaxSafePathLength)
             {
                 e.LongPath = true;
                 e.Reason += "；目标路径 " + e.TargetPath.Length + " 字符，超过 " + MaxSafePathLength +
                             "，执行时需要用 \\\\?\\ 前缀（会单独提示）";
+            }
+
+            // 源文件不存在就不该搬：这类行几乎都是路径算错了，或者是装配体里残留的
+            // 缓存引用（SW 报出来的路径在其系统缓存里，磁盘上根本没这个文件）。
+            // 排进计划只会让执行阶段多几条“失败”，不如现在就标清楚。
+            bool willMove = e.Action == FileOrgAction.Copy || e.Action == FileOrgAction.Move ||
+                            e.Action == FileOrgAction.Shared;
+
+            if (willMove && !string.IsNullOrEmpty(e.SourcePath) && !FileCheckUtil.Exists(e.SourcePath))
+            {
+                e.Action = FileOrgAction.Skip;
+                e.Reason += "；源文件在磁盘上不存在（" + e.SourcePath + "），已跳过";
             }
         }
 

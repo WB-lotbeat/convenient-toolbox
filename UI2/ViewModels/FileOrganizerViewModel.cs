@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text;
@@ -246,6 +246,35 @@ namespace ConvenientToolbox.UI2.ViewModels
         public string ReportDetail
         {
             get { return string.IsNullOrEmpty(_lastResult) ? null : _lastResult; }
+        }
+
+        /// <summary>
+        /// 清掉目标目录里"名字带 % 且完全是空"的目录（SolidWorks 打开文档时自己建的），
+        /// 返回一句给用户看的说明；没清到任何东西时返回空串。
+        /// </summary>
+        private string CleanStrayFolders()
+        {
+            try
+            {
+                string root = BaseDirectory;
+                if (string.IsNullOrEmpty(root)) return "";
+
+                System.Collections.Generic.List<string> removed =
+                    FileOrgCleaner.RemoveStrayEnvFolders(root);
+
+                if (removed == null || removed.Count == 0) return "";
+
+                string text = "另外清掉了 " + removed.Count + " 个无效的空目录（" +
+                              string.Join("、", removed.ToArray()) +
+                              "）——这类目录是 SolidWorks 打开文档时自己建的，跟整理无关。";
+
+                AddinLog.Write("文件整理 · " + text);
+                return text;
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private void Status(string text, bool error)
@@ -816,6 +845,11 @@ namespace ConvenientToolbox.UI2.ViewModels
             _lastRun = run;
             Progress = run.Cancelled ? 0 : 100;
 
+            // 顺手清掉 SolidWorks 在文档目录里留下的无效空目录。
+            // 放在这里（而不是执行器内部）是因为"没有需要整理的文件"会提前返回，
+            // 而用户恰恰最常在这种状态下把目录整理一遍。
+            string cleanedNote = CleanStrayFolders();
+
             // "没有需要整理的文件"是提示，不是错误：它 Success=false 只是因为执行器
             // 没搬任何东西。用红色报它会让用户以为出了问题。
             bool failed = run.CountFailed > 0;
@@ -825,6 +859,8 @@ namespace ConvenientToolbox.UI2.ViewModels
             sb.AppendLine(run.Message);
             sb.AppendLine();
             sb.AppendLine("已移动 " + run.CountMoved + " 个 · 跳过 " + run.CountSkipped + " 个 · 失败 " + run.CountFailed + " 个");
+
+            if (!string.IsNullOrEmpty(cleanedNote)) sb.AppendLine(cleanedNote);
 
             int shown = 0;
             foreach (FileOrgExecItem it in run.Items)

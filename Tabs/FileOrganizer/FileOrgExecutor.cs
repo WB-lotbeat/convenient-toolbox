@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -484,7 +484,13 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
                 try { dir = Path.GetDirectoryName(t.New); }
                 catch { dir = ""; }
 
-                if (!string.IsNullOrEmpty(dir)) dirs.Add(dir);
+                if (string.IsNullOrEmpty(dir)) continue;
+
+                // 只建整理范围内的目录：路径算错时（未展开变量、别的盘符）宁可不动，
+                // 也不要用户在项目文件夹里凭空多出一串层级。
+                if (!FileCheckUtil.IsUnder(plan.TargetRoot, dir)) continue;
+
+                dirs.Add(dir);
             }
 
             foreach (string dir in dirs)

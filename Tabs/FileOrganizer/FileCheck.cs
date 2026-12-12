@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using ConvenientToolbox.Addin;
 using ConvenientToolbox.Tabs.ConfigOrganizer;
@@ -175,6 +175,89 @@ namespace ConvenientToolbox.Tabs.FileOrganizer
 
             try { return System.IO.Path.GetDirectoryName(path); }
             catch { return ""; }
+        }
+
+        /// <summary>
+        /// 展开路径里的环境变量（%SystemDrive% 这类）。
+        ///
+        /// 【为什么要这一步】路径可能来自 SolidWorks 自己：某些"缓存/参考"路径它给的是
+        /// 带 %SystemDrive% 的未展开形式。以前直接拿它拼目标路径，就会在用户目录里
+        /// 真的建出一个名叫 "%SystemDrive%" 的文件夹 —— 看着像中毒，实际是没展开。
+        /// </summary>
+        public static string ExpandEnv(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+
+            string p = path;
+            try { p = System.Environment.ExpandEnvironmentVariables(p); }
+            catch { p = path; }
+
+            // SystemDrive 在部分宿主进程（含 SolidWorks）里没有定义，
+            // ExpandEnvironmentVariables 会原样留着 %SystemDrive%。这里补一条。
+            if (p.IndexOf('%') >= 0)
+            {
+                string drive = "";
+
+                try
+                {
+                    string win = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows);
+                    drive = System.IO.Path.GetPathRoot(win);
+                }
+                catch { drive = ""; }
+
+                if (!string.IsNullOrEmpty(drive))
+                {
+                    drive = drive.TrimEnd(new char[] { '\\', '/' });
+                    p = ReplaceNoCase(p, "%SystemDrive%", drive);
+                    p = ReplaceNoCase(p, "%HOMEDRIVE%", drive);
+                }
+            }
+
+            return p;
+        }
+
+        private static string ReplaceNoCase(string text, string oldValue, string newValue)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(oldValue)) return text;
+
+            int i = text.IndexOf(oldValue, System.StringComparison.OrdinalIgnoreCase);
+            if (i < 0) return text;
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            int at = 0;
+
+            while (i >= 0)
+            {
+                sb.Append(text, at, i - at);
+                sb.Append(newValue);
+                at = i + oldValue.Length;
+                i = text.IndexOf(oldValue, at, System.StringComparison.OrdinalIgnoreCase);
+            }
+
+            sb.Append(text, at, text.Length - at);
+            return sb.ToString();
+        }
+
+        /// <summary>展开之后还留着 %变量% 的，说明这个名字本身不可靠</summary>
+        public static bool HasEnvPlaceholder(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+
+            string p = ExpandEnv(path);
+            return p.IndexOf('%') >= 0;
+        }
+
+        /// <summary>path 是不是在 root 里面（不区分大小写，允许等于）</summary>
+        public static bool IsUnder(string root, string path)
+        {
+            if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(path)) return false;
+
+            string r = root.TrimEnd(new char[] { '\\', '/' });
+            string p = path.TrimEnd(new char[] { '\\', '/' });
+
+            if (string.Equals(r, p, System.StringComparison.OrdinalIgnoreCase)) return true;
+
+            return p.StartsWith(r + "\\", System.StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>文件在不在。任何异常都当"不在"</summary>
