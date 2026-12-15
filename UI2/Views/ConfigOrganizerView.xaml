@@ -1,6 +1,7 @@
 <UserControl x:Class="ConvenientToolbox.UI2.Views.ConfigOrganizerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:ConvenientToolbox.UI2.Controls"
              xmlns:local="clr-namespace:ConvenientToolbox.UI2.Views"
              xmlns:vm="clr-namespace:ConvenientToolbox.UI2.ViewModels"
              Background="Transparent"
@@ -265,11 +266,11 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>   <!-- 0 页头 -->
-            <RowDefinition Height="14"/>
+            <RowDefinition Height="20"/>
             <RowDefinition Height="Auto"/>   <!-- 2 当前对象 -->
-            <RowDefinition Height="14"/>
+            <RowDefinition Height="20"/>
             <RowDefinition Height="Auto"/>   <!-- 4 步骤条 -->
-            <RowDefinition Height="14"/>
+            <RowDefinition Height="20"/>
             <RowDefinition Height="*"/>      <!-- 6 主体 -->
         </Grid.RowDefinitions>
 
@@ -318,7 +319,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource BrandSoft}"
+                <Border x:Name="DocIcon" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource BrandSoft}"
                         BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1"
                         VerticalAlignment="Center">
                     <Path Data="M12 2.5 L20 6.7 V17.3 L12 21.5 L4 17.3 V6.7 Z M4 6.7 L12 11 L20 6.7 M12 11 V21.5"
@@ -342,13 +343,24 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <TextBlock Text="{Binding DocPath}" Style="{DynamicResource Muted}" Margin="0,4,0,0"
+                    <TextBlock x:Name="DocPathText" Text="{Binding DocPath}" Style="{DynamicResource Muted}" Margin="0,4,0,0"
                                TextTrimming="CharacterEllipsis" MaxWidth="600" HorizontalAlignment="Left"/>
                 </StackPanel>
 
-                <Button Grid.Column="3" Style="{DynamicResource GhostBtn}" Content="读取当前文档"
-                        Command="{Binding RefreshDocCommand}"
-                        VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 收起按钮：扫描完就把这块收起来，把高度让给零件列表。
+                         收起后只剩"文件 + 类型"一行，仍然知道自己站在哪个装配体上。 -->
+                    <Button x:Name="DocToggle" Style="{DynamicResource ChromeBtn}" Margin="0,0,8,0"
+                            Click="DocToggle_Click" ToolTip="收起 / 展开">
+                        <Path x:Name="DocChevron" Data="M6 9.5 L12 15.5 L18 9.5"
+                              Stroke="{DynamicResource Ink2}" StrokeThickness="1.7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Width="11" Height="11" Stretch="Uniform"
+                              RenderTransformOrigin="0.5,0.5"/>
+                    </Button>
+                    <Button Style="{DynamicResource GhostBtn}" Content="读取当前文档"
+                            Command="{Binding RefreshDocCommand}"/>
+                </StackPanel>
             </Grid>
         </ContentControl>
 
@@ -547,9 +559,11 @@
         <!-- ============ 主体 ============ -->
         <Grid Grid.Row="6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="286"/>
-                <ColumnDefinition Width="14"/>
-                <ColumnDefinition Width="*"/>
+                <!-- 左右两栏宽度可拖。MinWidth 是"再窄就没法读"的下限，
+                     上限靠右栏的 320 保证列表永远放得下三列 -->
+                <ColumnDefinition x:Name="LeftCol" Width="286" MinWidth="220" MaxWidth="520"/>
+                <ColumnDefinition Width="13"/>
+                <ColumnDefinition Width="*" MinWidth="320"/>
             </Grid.ColumnDefinitions>
 
             <!-- 左：本次结果 -->
@@ -565,38 +579,52 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Text="本次扫描结果" Style="{DynamicResource H2}"/>
+                    <!-- 标题 + 进度环：环回答"整体做完了几成"，下面四个数字回答"各是多少" -->
+                    <Grid>
+                        <TextBlock Text="本次扫描结果" Style="{DynamicResource H2}" VerticalAlignment="Center"/>
+                        <Grid Width="54" Height="54" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <ctl:RingProgress Value="{Binding ClassifiedPercent}" Thickness="5"
+                                              Tint="{DynamicResource Ok}"
+                                              Track="{DynamicResource GlassDivider}"/>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <TextBlock Text="{Binding ClassifiedPercentText}" FontSize="11.5" FontWeight="Bold"
+                                           Foreground="{DynamicResource Ink}" HorizontalAlignment="Center"/>
+                                <TextBlock Text="已分类" FontSize="8.5"
+                                           Foreground="{DynamicResource Ink3}" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
 
                     <!-- 四个指标 -->
                     <StackPanel Grid.Row="2">
                         <Grid Margin="0,0,0,10">
                             <TextBlock Text="零部件总数" Style="{DynamicResource Sub}" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding TotalText}" Style="{DynamicResource H1}" FontSize="15"
-                                       HorizontalAlignment="Right"/>
+                            <ctl:NumberRoll Value="{Binding Total}" TextSize="15" TextWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Ok}" Margin="0,0,7,0"/>
                                 <TextBlock Text="已分类" Style="{DynamicResource Sub}"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding ClassifiedText}" Style="{DynamicResource H1}" FontSize="15"
-                                       Foreground="{DynamicResource Ok}" HorizontalAlignment="Right"/>
+                            <ctl:NumberRoll Value="{Binding Classified}" TextSize="15" TextWeight="Bold"
+                                       Tint="{DynamicResource Ok}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Warn}" Margin="0,0,7,0"/>
                                 <TextBlock Text="无类型" Style="{DynamicResource Sub}"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding NoTypeText}" Style="{DynamicResource H1}" FontSize="15"
-                                       Foreground="{DynamicResource Warn}" HorizontalAlignment="Right"/>
+                            <ctl:NumberRoll Value="{Binding NoTypeCount}" TextSize="15" TextWeight="Bold"
+                                       Tint="{DynamicResource Warn}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Danger}" Margin="0,0,7,0"/>
                                 <TextBlock Text="未知" Style="{DynamicResource Sub}"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding UnknownText}" Style="{DynamicResource H1}" FontSize="15"
-                                       Foreground="{DynamicResource Danger}" HorizontalAlignment="Right"/>
+                            <ctl:NumberRoll Value="{Binding UnknownCount}" TextSize="15" TextWeight="Bold"
+                                       Tint="{DynamicResource Danger}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
 
                         <!-- 类型不在清单里的行：有才显示。它的数量必须能对上总数，
@@ -652,6 +680,33 @@
                 </Grid>
             </ContentControl>
 
+
+            <!-- 分栏条：平时完全透明，鼠标移上去才显出一条细光带。
+                 显式的"拖拽把手"会显得页面像老式工具，藏起来更好看，但手感一点不少。 -->
+            <GridSplitter Grid.Column="1" Width="13" HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch" Background="Transparent"
+                          ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                          ShowsPreview="False" Cursor="SizeWE">
+                <GridSplitter.Style>
+                    <Style TargetType="GridSplitter">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter Property="Opacity" Value="1"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </GridSplitter.Style>
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Width="3" HorizontalAlignment="Center" CornerRadius="2"
+                                Background="{DynamicResource Brand}" Opacity="0.5"/>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
             <!-- 右：明细 -->
             <ContentControl Grid.Column="2" Style="{DynamicResource GlassCard}" ClipToBounds="True">
                 <Grid>

@@ -70,7 +70,9 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
-                    <Grid CacheMode="BitmapCache">
+                    <!-- 不加 CacheMode：弹层只有一块，缓存省不下什么；
+                         但实机上出现过"整层画不出来"的案例，弹层优先保可靠性。 -->
+                    <Grid>
                         <Border x:Name="fill" CornerRadius="18"
                                 Background="{DynamicResource PanelSolid}"
                                 BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1"
@@ -150,26 +152,46 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
-                    <!-- BitmapCache：把"圆角+半透明+投影"整体烘成一张位图。
-                         投影是 DropShadowEffect，不缓存的话页面切换时每帧都要重算模糊，
-                         实测会从 60fps 掉到 45~52。 -->
+                    <!-- 【厚度】一块"玻璃"和一张"白卡"的区别就在这几层：
+                         ① 外阴影要大而软（否则像贴纸）
+                         ② 内部要有上亮下暗的斜向光泽（模拟光从左上打下来）
+                         ③ 上沿要有一道 2px 高光（玻璃切边的反光）
+                         ④ 下沿要有一圈暗边（厚度感，没有它卡片会显得纸一样薄）
+                         四层都在 BitmapCache 里，动画时只是"贴图跟着动"，不会每帧重算模糊。 -->
                     <Grid CacheMode="BitmapCache">
                         <Border x:Name="fill"
                                 CornerRadius="18"
                                 Background="{DynamicResource GlassFill}"
                                 BorderBrush="{DynamicResource GlassStroke}"
                                 BorderThickness="1"
-                                Effect="{DynamicResource CardShadow}"/>
+                                Effect="{DynamicResource DepthShadow}"/>
+
+                        <!-- 内部光泽 -->
+                        <Border CornerRadius="17" Background="{DynamicResource GlassSheen}"
+                                IsHitTestVisible="False"/>
+
+                        <!-- 下沿暗边 -->
+                        <Border CornerRadius="17" Background="{DynamicResource GlassBottomShade}"
+                                IsHitTestVisible="False"/>
+
+                        <ContentPresenter Margin="{TemplateBinding Padding}"/>
+
+                        <!-- 上沿反光条：2px 高、左右渐隐，只在顶部一小段 -->
+                        <Border Height="2" VerticalAlignment="Top" Margin="1,1,1,0"
+                                CornerRadius="18,18,0,0"
+                                Background="{DynamicResource GlassTopEdge}"
+                                IsHitTestVisible="False"/>
+
+                        <!-- 外框高光（斜向，模拟玻璃切面） -->
                         <Border CornerRadius="17" BorderThickness="1" IsHitTestVisible="False">
                             <Border.BorderBrush>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
-                                    <GradientStop Color="#A6FFFFFF" Offset="0"/>
-                                    <GradientStop Color="#33FFFFFF" Offset="0.22"/>
-                                    <GradientStop Color="#00FFFFFF" Offset="0.75"/>
+                                    <GradientStop Color="#C8FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#3DFFFFFF" Offset="0.2"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="0.7"/>
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                         </Border>
-                        <ContentPresenter Margin="{TemplateBinding Padding}"/>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -217,6 +239,23 @@
                                 Background="{TemplateBinding Foreground}"
                                 IsHitTestVisible="False"/>
 
+
+                        <!-- 涟漪层：按下时从中心扩散一圈柔光。
+                             用径向渐变而不是实心圆 —— 实心圆扩到按钮边缘会被圆角切出硬边，
+                             渐变到边缘正好是透明的，无论圆角多大都看不出接缝。 -->
+                        <Border x:Name="ripple" CornerRadius="12" Opacity="0" IsHitTestVisible="False"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.Background>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#72FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#22FFFFFF" Offset="0.45"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="0.72"/>
+                                </RadialGradientBrush>
+                            </Border.Background>
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="rsc" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                        </Border>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                           Margin="{TemplateBinding Padding}"/>
                     </Grid>
@@ -277,6 +316,8 @@
                             <Trigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard Timeline.DesiredFrameRate="90">
+                                        <DoubleAnimation Storyboard.TargetName="glow" Storyboard.TargetProperty="Opacity"
+                                                         To="0.16" Duration="0:0:0.18"/>
                                         <DoubleAnimation Storyboard.TargetName="sc" Storyboard.TargetProperty="ScaleX"
                                                          To="1.05" Duration="0:0:0.22">
                                             <DoubleAnimation.EasingFunction>
@@ -338,11 +379,58 @@
                         <Border x:Name="glow" CornerRadius="12" Opacity="0" Background="#FFFFFF"
                                 IsHitTestVisible="False"/>
 
+
+                        <!-- 涟漪层：按下时从中心扩散一圈柔光。
+                             用径向渐变而不是实心圆 —— 实心圆扩到按钮边缘会被圆角切出硬边，
+                             渐变到边缘正好是透明的，无论圆角多大都看不出接缝。 -->
+                        <Border x:Name="ripple" CornerRadius="12" Opacity="0" IsHitTestVisible="False"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.Background>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#72FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#22FFFFFF" Offset="0.45"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="0.72"/>
+                                </RadialGradientBrush>
+                            </Border.Background>
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="rsc" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                        </Border>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                           Margin="{TemplateBinding Padding}"/>
                     </Grid>
 
                     <ControlTemplate.Triggers>
+
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard Timeline.DesiredFrameRate="90">
+                                        <DoubleAnimation Storyboard.TargetName="ripple"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         From="0.75" To="0" Duration="0:0:0.52">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="rsc"
+                                                         Storyboard.TargetProperty="ScaleX"
+                                                         From="0.45" To="1.6" Duration="0:0:0.52">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="rsc"
+                                                         Storyboard.TargetProperty="ScaleY"
+                                                         From="0.45" To="1.6" Duration="0:0:0.52">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Trigger.EnterActions>
                                 <BeginStoryboard>

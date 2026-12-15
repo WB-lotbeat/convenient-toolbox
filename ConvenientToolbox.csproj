@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <ProjectGuid>{6C3B9D41-2A57-4E8B-9F16-5D2C7A8B4E03}</ProjectGuid>
@@ -143,6 +143,10 @@
 
     <!-- 功能④ 自动出图：只读零件扫描 / 特征参数台账 -->
     <Compile Include="UI2\WpfShell.cs" />
+    <Compile Include="UI2\ShellWindow.Feel.cs">
+      <DependentUpon>ShellWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UI2\Controls\Interactions.cs" />
     <Compile Include="UI2\ViewModels\MvvmBase.cs" />
     <Compile Include="UI2\ViewModels\PartRowVm.cs" />
     <Compile Include="UI2\ViewModels\TypeChoiceVm.cs" />

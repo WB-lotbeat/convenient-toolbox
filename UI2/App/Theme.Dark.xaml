@@ -18,7 +18,7 @@
     <Color x:Key="Blob2">#4A2C7BE5</Color>
     <Color x:Key="Blob3">#448B5CF6</Color>
 
-    <SolidColorBrush x:Key="GlassFill"      Color="#14FFFFFF"/>
+    <SolidColorBrush x:Key="GlassFill"      Color="#1CFFFFFF"/>
     <SolidColorBrush x:Key="GlassFillSoft"  Color="#0CFFFFFF"/>
     <!-- 浮层用：下拉菜单、气泡提示。玻璃在半透明底上会糊，这些地方必须是实心面 -->
     <SolidColorBrush x:Key="PanelSolid" Color="#F71A2230"/>
@@ -57,5 +57,33 @@
                       Direction="270" Opacity="0.42" RenderingBias="Quality"/>
     <DropShadowEffect x:Key="FloatShadow" Color="#000000" BlurRadius="40" ShadowDepth="12"
                       Direction="270" Opacity="0.55" RenderingBias="Quality"/>
+
+
+    <!-- ================= 液态流体（v1.4 视觉体系） ================= -->
+    <Color x:Key="Fluid1">#5CFFB324</Color>
+    <Color x:Key="Fluid2">#522C7BE5</Color>
+    <Color x:Key="Fluid3">#528B5CF6</Color>
+    <Color x:Key="Fluid4">#3C3DDC97</Color>
+
+    <LinearGradientBrush x:Key="GlassTopEdge" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#00FFFFFF" Offset="0"/>
+        <GradientStop Color="#66FFFFFF" Offset="0.2"/>
+        <GradientStop Color="#44FFFFFF" Offset="0.6"/>
+        <GradientStop Color="#00FFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassBottomShade" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#00FFFFFF" Offset="0"/>
+        <GradientStop Color="#00000000" Offset="0.6"/>
+        <GradientStop Color="#33000000" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassSheen" StartPoint="0,0" EndPoint="0.75,1">
+        <GradientStop Color="#14FFFFFF" Offset="0"/>
+        <GradientStop Color="#00FFFFFF" Offset="0.45"/>
+    </LinearGradientBrush>
+
+    <DropShadowEffect x:Key="DepthShadow" Color="#000000" BlurRadius="36" ShadowDepth="14"
+                      Direction="270" Opacity="0.5" RenderingBias="Quality"/>
 
 </ResourceDictionary>

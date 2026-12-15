@@ -6,6 +6,7 @@ using ConvenientToolbox.Addin;
 using ConvenientToolbox.UI.Dialogs;
 using ConvenientToolbox.UI2.ViewModels;
 using ConvenientToolbox.Tabs.FileOrganizer;
+using ConvenientToolbox.UI2.Controls;
 
 namespace ConvenientToolbox.UI2.Views
 {
@@ -20,7 +21,7 @@ namespace ConvenientToolbox.UI2.Views
     /// 直接在 WPF 里重画一遍风险不小（补类型会写零件属性）。
     /// 先把新页面跑通，弹窗留到后面单独替换 —— 它们不在这条主链路上卡人。
     /// </summary>
-    public partial class FileOrganizerView : UserControl
+    public partial class FileOrganizerView : UserControl, IPaletteSource
     {
         private FileOrganizerViewModel _vm;
 
@@ -100,6 +101,35 @@ namespace ConvenientToolbox.UI2.Views
                 "继续吗？";
 
             return MessageForm.ShowChoice(Owner(), "保存虚拟件 / Toolbox 件", msg, "开始保存", "取消");
+        }
+
+        /// <summary>页面向命令面板交底（Ctrl+K 里能看到这些动作）</summary>
+        public System.Collections.Generic.IEnumerable<PaletteEntry> GetPalette()
+        {
+            yield return new PaletteEntry("检查总装文件", "扫描装配体，列出每一份文件的归属", delegate
+            {
+                if (_vm.PrimaryCommand.CanExecute(null)) _vm.PrimaryCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("重新检查", "丢到当前结果重新扫一次", delegate
+            {
+                if (_vm.RescanCommand.CanExecute(null)) _vm.RescanCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("打开目标文件夹", "在资源管理器里打开整理后的目录", delegate
+            {
+                if (_vm.OpenTargetCommand.CanExecute(null)) _vm.OpenTargetCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("刷新当前文档", "重新读取 SolidWorks 当前激活的文档", delegate
+            {
+                if (_vm.RefreshDocCommand.CanExecute(null)) _vm.RefreshDocCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("使用说明", "整理顺序与注意事项", delegate
+            {
+                if (_vm.HelpCommand.CanExecute(null)) _vm.HelpCommand.Execute(null);
+            });
         }
     }
 }

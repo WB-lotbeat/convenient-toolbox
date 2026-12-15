@@ -248,6 +248,8 @@ namespace ConvenientToolbox.Addin
 
             AddinLog.Write("【自检】检测到 CONVENIENTTOOLBOX_UITEST=1，启动后将自动打开新版界面");
 
+            AddinLog.Write("【卸载】开始 DisconnectFromSW");
+
             System.Windows.Forms.Control marshal = _uiMarshal;
             if (marshal == null)
             {
@@ -309,19 +311,36 @@ namespace ConvenientToolbox.Addin
             _uiMarshal = null;
             if (marshal != null)
             {
-                try { marshal.Dispose(); }
+                // 【不能直接 Dispose】WinForms 控件的 Dispose 跨线程会 SyncSendMessage 到
+                // 它自己的线程，然后一直等。SolidWorks 退出时那个消息循环正在收尾，
+                // 这一等就是几十秒（实测 79 秒），用户看到的现象是"关不掉，要干等一分多钟"。
+                // 投递到它自己的消息循环去释放，不等待结果。
+                AddinLog.Write("【卸载】投递释放界面中转控件…");
+                try
+                {
+                    marshal.BeginInvoke(new Action(delegate
+                    {
+                        try { marshal.Dispose(); } catch { }
+                    }));
+                }
                 catch { }
+                AddinLog.Write("【卸载】界面中转控件已投递释放");
             }
 
             // 关窗口前先停掉动画定时器：窗口都销毁了还在跑定时器，卸载时容易出问题
+            AddinLog.Write("【卸载】停动画…");
             try { ConvenientToolbox.UI.Animator.Shutdown(); }
             catch { }
+            AddinLog.Write("【卸载】动画已停");
 
             // 先关窗口：窗口里还持有 SolidWorks 对象，不关就释放会崩
             // WPF 窗口要先单独关掉：它不是 ToolboxHost 管的，漏了会留下一个空窗口挂在 SW 上
+            AddinLog.Write("【卸载】关闭 WPF 窗口…");
             try { ConvenientToolbox.UI2.WpfShell.Close(); }
             catch { }
+            AddinLog.Write("【卸载】WPF 窗口已投递关闭");
 
+            AddinLog.Write("【卸载】关闭 WinForms 功能窗口…");
             ToolboxHost host = _host;
             _host = null;
             if (host != null)
@@ -331,9 +350,12 @@ namespace ConvenientToolbox.Addin
             }
 
             // 窗口都关掉后再释放静态 GDI 缓存，避免插件卸下后还留着阴影位图和噪点图。
+            AddinLog.Write("【卸载】释放纹理缓存…");
             try { ConvenientToolbox.UI.Texture.Shutdown(); }
             catch { }
+            AddinLog.Write("【卸载】纹理缓存已释放");
 
+            AddinLog.Write("【卸载】清理命令组…");
             RemoveCommandMgr();
 
             if (_cmdMgr != null)

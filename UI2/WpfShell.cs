@@ -136,7 +136,6 @@ namespace ConvenientToolbox.UI2
         /// <summary>插件卸载 / SW 退出前调用：把开着的窗口全部真正关掉</summary>
         public static void Close()
         {
-            List<string> keys = new List<string>(_windows.Keys);
             List<ShellWindow> wins = new List<ShellWindow>(_windows.Values);
             _windows.Clear();
 
@@ -146,9 +145,18 @@ namespace ConvenientToolbox.UI2
 
                 try
                 {
+                    // 【绝不能用 Dispatcher.Invoke】它是同步阻塞。
+                    // SolidWorks 退出线程在等窗口关、窗口线程又在等 SW，
+                    // 交叉等待就是死锁 —— 实机上表现为"界面关了但进程永不退出"，
+                    // 只能从任务管理器结束（Responding=False）。
+                    // 一律 BeginInvoke：投递完立刻返回，绝不挡卸载流程。
                     if (!w.Dispatcher.CheckAccess())
                     {
-                        w.Dispatcher.Invoke(new Action(delegate { try { w.Close(); } catch { } }));
+                        ShellWindow ww = w;
+                        w.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            try { ww.Close(); } catch { }
+                        }));
                         continue;
                     }
 
@@ -157,7 +165,6 @@ namespace ConvenientToolbox.UI2
                 catch { }
             }
         }
-
         /// <summary>SolidWorks 主窗口常把新窗口压到后面，必须强硬一点</summary>
         private static void BringToFront(Window w)
         {

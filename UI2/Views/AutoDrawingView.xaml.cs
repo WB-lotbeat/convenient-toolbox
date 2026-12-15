@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using ConvenientToolbox.Addin;
 using ConvenientToolbox.UI2.ViewModels;
+using ConvenientToolbox.UI2.Controls;
 
 namespace ConvenientToolbox.UI2.Views
 {
@@ -13,7 +14,7 @@ namespace ConvenientToolbox.UI2.Views
     /// 旧页面把结果全塞进一个文本框；这一版拆成"画像 / 结构 / 标注计划"三块，
     /// 完整文本仍然保留在「完整报告」里，需要细看时随时能翻。
     /// </summary>
-    public partial class AutoDrawingView : UserControl
+    public partial class AutoDrawingView : UserControl, IPaletteSource
     {
         private AutoDrawingViewModel _vm;
 
@@ -122,6 +123,25 @@ namespace ConvenientToolbox.UI2.Views
             private readonly IntPtr _handle;
             public Win32Owner(IntPtr handle) { _handle = handle; }
             public IntPtr Handle { get { return _handle; } }
+        }
+
+        /// <summary>页面向命令面板交底（Ctrl+K 里能看到这些动作）</summary>
+        public System.Collections.Generic.IEnumerable<PaletteEntry> GetPalette()
+        {
+            yield return new PaletteEntry("扫描当前零件", "读取实体、特征树与参数", delegate
+            {
+                if (_vm.ScanCommand.CanExecute(null)) _vm.ScanCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("生成临时主视图", "按扫描结果建一张临时工程图看方向", delegate
+            {
+                if (_vm.PreviewCommand.CanExecute(null)) _vm.PreviewCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("完整报告", "查看逐条特征的扫描明细", delegate
+            {
+                if (_vm.ReportCommand.CanExecute(null)) _vm.ReportCommand.Execute(null);
+            });
         }
     }
 }

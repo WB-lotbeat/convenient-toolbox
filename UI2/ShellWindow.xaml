@@ -16,6 +16,63 @@
                 <ResourceDictionary Source="/ConvenientToolbox;component/UI2/App/Theme.Light.xaml"/>
                 <ResourceDictionary Source="/ConvenientToolbox;component/UI2/App/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 流体总动画：由代码启动（可控），窗口失焦时暂停。
+                 目标名 FluidAT…FluidDT 是四团色光各自的 TranslateTransform。 -->
+            <Storyboard x:Key="FluidAnim" RepeatBehavior="Forever" AutoReverse="True"
+                        Timeline.DesiredFrameRate="30">
+                <DoubleAnimation Storyboard.TargetName="FluidAT" Storyboard.TargetProperty="X"
+                                 From="0" To="96" Duration="0:0:26">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="FluidAT" Storyboard.TargetProperty="Y"
+                                 From="0" To="64" Duration="0:0:34">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+
+                <DoubleAnimation Storyboard.TargetName="FluidBT" Storyboard.TargetProperty="X"
+                                 From="0" To="-104" Duration="0:0:34">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="FluidBT" Storyboard.TargetProperty="Y"
+                                 From="0" To="-72" Duration="0:0:26">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+
+                <DoubleAnimation Storyboard.TargetName="FluidCT" Storyboard.TargetProperty="X"
+                                 From="0" To="-84" Duration="0:0:41">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="FluidCT" Storyboard.TargetProperty="Y"
+                                 From="0" To="88" Duration="0:0:29">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+
+                <DoubleAnimation Storyboard.TargetName="FluidDT" Storyboard.TargetProperty="X"
+                                 From="0" To="72" Duration="0:0:29">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="FluidDT" Storyboard.TargetProperty="Y"
+                                 From="0" To="-56" Duration="0:0:41">
+                    <DoubleAnimation.EasingFunction>
+                        <SineEase EasingMode="EaseInOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+            </Storyboard>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -25,55 +82,100 @@
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <!-- ========== 背景色斑层：玻璃能“透”出东西，全靠这一层 ========== -->
         <Grid Background="{DynamicResource BgGrad}" ClipToBounds="True">
 
-            <!--
-              CacheMode：把"三块大模糊"整体缓存成一张位图。
-              不加的话，每次窗口重绘都要重算三遍 120~140px 的高斯模糊 —— 
-              这是动画掉帧的主要原因（尤其软件渲染时）。
-            -->
-            <Canvas CacheMode="BitmapCache">
-                <!-- 左上暖黄光 -->
-                <Ellipse Width="640" Height="640" Canvas.Left="-180" Canvas.Top="-240">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="{DynamicResource Blob1}" Offset="0"/>
-                            <GradientStop Color="#00FFFFFF" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                    <Ellipse.Effect>
-                        <BlurEffect Radius="120" RenderingBias="Quality"/>
-                    </Ellipse.Effect>
-                </Ellipse>
+            <!-- ================= 液态流体层 =================
+                 四团大色光以不同周期缓慢漂移（26s / 34s / 41s / 29s），
+                 周期互不整除，所以永远不会有"又回到原位了"的重复感 ——
+                 这就是"流动"的来源，比单纯渐变有生命得多。
 
-                <!-- 右下冷蓝光 -->
-                <Ellipse Width="760" Height="760" Canvas.Left="660" Canvas.Top="300">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="{DynamicResource Blob2}" Offset="0"/>
-                            <GradientStop Color="#00FFFFFF" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                    <Ellipse.Effect>
-                        <BlurEffect Radius="140" RenderingBias="Quality"/>
-                    </Ellipse.Effect>
-                </Ellipse>
+                 【性能取舍】每团 900~1100px，模糊半径 150~200。
+                 逐个挂 BitmapCache 之后，移动是"平移一张已经烘好的位图"，
+                 代价和移动一个矩形差不多；只有窗口尺寸变化时才重新模糊。
+                 帧率压到 30（背景在慢速漂移，30 帧和 60 帧肉眼无差别），
+                 把预算留给真正要 90 帧的交互动画。 -->
+            <Grid x:Name="FluidRoot" ClipToBounds="True">
+                <Canvas x:Name="FluidLayer">
 
-                <!-- 右上紫光 -->
-                <Ellipse Width="560" Height="560" Canvas.Left="380" Canvas.Top="-200">
+                <Ellipse CacheMode="BitmapCache" x:Name="FluidA" Width="980" Height="980"
+                         Canvas.Left="-280" Canvas.Top="-360" IsHitTestVisible="False">
                     <Ellipse.Fill>
                         <RadialGradientBrush>
-                            <GradientStop Color="{DynamicResource Blob3}" Offset="0"/>
+                            <GradientStop Color="{DynamicResource Fluid1}" Offset="0"/>
                             <GradientStop Color="#00FFFFFF" Offset="1"/>
                         </RadialGradientBrush>
                     </Ellipse.Fill>
                     <Ellipse.Effect>
                         <BlurEffect Radius="110" RenderingBias="Quality"/>
                     </Ellipse.Effect>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="FluidAT"/>
+                    </Ellipse.RenderTransform>
                 </Ellipse>
-            </Canvas>
+
+                <Ellipse CacheMode="BitmapCache" x:Name="FluidB" Width="1080" Height="1080"
+                         Canvas.Left="620" Canvas.Top="250" IsHitTestVisible="False">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="{DynamicResource Fluid2}" Offset="0"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.Effect>
+                        <BlurEffect Radius="110" RenderingBias="Quality"/>
+                    </Ellipse.Effect>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="FluidBT"/>
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+
+                <Ellipse CacheMode="BitmapCache" x:Name="FluidC" Width="900" Height="900"
+                         Canvas.Left="360" Canvas.Top="-300" IsHitTestVisible="False">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="{DynamicResource Fluid3}" Offset="0"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.Effect>
+                        <BlurEffect Radius="110" RenderingBias="Quality"/>
+                    </Ellipse.Effect>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="FluidCT"/>
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+
+                <Ellipse CacheMode="BitmapCache" x:Name="FluidD" Width="820" Height="820"
+                         Canvas.Left="120" Canvas.Top="420" IsHitTestVisible="False">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="{DynamicResource Fluid4}" Offset="0"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.Effect>
+                        <BlurEffect Radius="110" RenderingBias="Quality"/>
+                    </Ellipse.Effect>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="FluidDT"/>
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+                </Canvas>
+
+                <!-- 面上的一层极淡斜向扫光：把"色块"变成"液面"。
+                     只加这一层，不额外做模糊，成本几乎为零。 -->
+                <Rectangle IsHitTestVisible="False" Opacity="0.55">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#00FFFFFF" Offset="0"/>
+                            <GradientStop Color="#14FFFFFF" Offset="0.38"/>
+                            <GradientStop Color="#00FFFFFF" Offset="0.72"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+            </Grid>
         </Grid>
 
         <!-- ========== 主体 ========== -->
@@ -207,7 +309,7 @@
 
                     <ContentControl x:Name="PageHost" Grid.Row="0" Margin="6,4,12,4"/>
 
-                    <Border Grid.Row="1" Margin="6,0,12,10" CornerRadius="12"
+                    <Border x:Name="StatusBar" Grid.Row="1" Margin="6,0,12,10" CornerRadius="12"
                             Background="{DynamicResource StatusFill}"
                             BorderBrush="{DynamicResource GlassStroke}" BorderThickness="1">
                         <Grid Margin="14,0">

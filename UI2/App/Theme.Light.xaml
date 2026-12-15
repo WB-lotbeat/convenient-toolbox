@@ -23,8 +23,8 @@
     <Color x:Key="Blob3">#4AB79CF0</Color>
 
     <!-- 玻璃面 -->
-    <SolidColorBrush x:Key="GlassFill"      Color="#8CFFFFFF"/>
-    <SolidColorBrush x:Key="GlassFillSoft"  Color="#5EFFFFFF"/>
+    <SolidColorBrush x:Key="GlassFill"      Color="#AAFFFFFF"/>
+    <SolidColorBrush x:Key="GlassFillSoft"  Color="#6EFFFFFF"/>
     <!-- 浮层用：下拉菜单、气泡提示。玻璃在半透明底上会糊，这些地方必须是实心面 -->
     <SolidColorBrush x:Key="PanelSolid" Color="#FAFFFFFF"/>
     <SolidColorBrush x:Key="GlassFillDeep"  Color="#B8FFFFFF"/>
@@ -33,8 +33,8 @@
 
     <!-- 文字 -->
     <SolidColorBrush x:Key="Ink"   Color="#16202E"/>
-    <SolidColorBrush x:Key="Ink2"  Color="#586579"/>
-    <SolidColorBrush x:Key="Ink3"  Color="#8D99AA"/>
+    <SolidColorBrush x:Key="Ink2"  Color="#4A5668"/>
+    <SolidColorBrush x:Key="Ink3"  Color="#6F7D90"/>
 
     <!-- 品牌 -->
     <SolidColorBrush x:Key="Brand"       Color="#F5B301"/>
@@ -67,5 +67,40 @@
                       Direction="270" Opacity="0.10" RenderingBias="Quality"/>
     <DropShadowEffect x:Key="FloatShadow" Color="#1B2A44" BlurRadius="38" ShadowDepth="12"
                       Direction="270" Opacity="0.16" RenderingBias="Quality"/>
+
+
+    <!-- ================= 液态流体（v1.4 视觉体系） =================
+         流体的关键不是"会动的渐变"，而是三件事：
+         ① 色团要够大、够软、够慢 —— 小色团快闪会像屏保；
+         ② 色团之间要有冷暖对比 —— 全暖会发黄，全冷会发闷；
+         ③ 玻璃必须"压"在色团上面，靠视差把层次拉开。
+         这四个颜色就是流动的四个光源。 -->
+
+    <Color x:Key="Fluid1">#4AFFC24A</Color>   <!-- 暖琥珀 -->
+    <Color x:Key="Fluid2">#425AC8FA</Color>   <!-- 青蓝 -->
+    <Color x:Key="Fluid3">#3E9B7BFF</Color>   <!-- 紫罗兰 -->
+    <Color x:Key="Fluid4">#303DDC97</Color>   <!-- 薄荷 -->
+
+    <!-- 卡片厚度：上沿高光、下沿内阴影、内部斜向高光 -->
+    <LinearGradientBrush x:Key="GlassTopEdge" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#00FFFFFF" Offset="0"/>
+        <GradientStop Color="#F2FFFFFF" Offset="0.18"/>
+        <GradientStop Color="#B8FFFFFF" Offset="0.55"/>
+        <GradientStop Color="#00FFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassBottomShade" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#00FFFFFF" Offset="0"/>
+        <GradientStop Color="#00101828" Offset="0.62"/>
+        <GradientStop Color="#12101828" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="GlassSheen" StartPoint="0,0" EndPoint="0.75,1">
+        <GradientStop Color="#3DFFFFFF" Offset="0"/>
+        <GradientStop Color="#00FFFFFF" Offset="0.42"/>
+    </LinearGradientBrush>
+
+    <DropShadowEffect x:Key="DepthShadow" Color="#132A46" BlurRadius="34" ShadowDepth="12"
+                      Direction="270" Opacity="0.13" RenderingBias="Quality"/>
 
 </ResourceDictionary>

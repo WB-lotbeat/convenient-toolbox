@@ -227,6 +227,28 @@ namespace ConvenientToolbox.UI2.ViewModels
         /// 标题旁的数字：没过滤时就是总数；一旦有筛选/搜索，显示"4 / 54"，
         /// 否则用户看到 54 却只有 4 行，会以为表格少了几行。
         /// </summary>
+        /// <summary>已分类占比（0~100），给进度环用</summary>
+        public double ClassifiedPercent
+        {
+            get
+            {
+                if (_total <= 0) return 0;
+                double p = _classified * 100.0 / _total;
+                return p > 100 ? 100 : p;
+            }
+        }
+
+        /// <summary>环里的那个百分比文字。没扫描时显示 "—"，不要显示 0%（会被误读成"全都不合格"）</summary>
+        public string ClassifiedPercentText
+        {
+            get
+            {
+                if (!_scanned) return "—";
+                if (_total <= 0) return "—";
+                return ((int)Math.Round(ClassifiedPercent)).ToString() + "%";
+            }
+        }
+
         public string TotalText
         {
             get
@@ -983,6 +1005,8 @@ namespace ConvenientToolbox.UI2.ViewModels
             NoTypeCount = noType;
             UnknownCount = unknown;
 
+            Raise("ClassifiedPercent");
+            Raise("ClassifiedPercentText");
             Raise("OkWeight");
             Raise("NoTypeWeight");
             Raise("UnknownWeight");

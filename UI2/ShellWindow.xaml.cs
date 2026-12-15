@@ -26,6 +26,20 @@ namespace ConvenientToolbox.UI2
         private ScaleTransform _pageScale;
         private TranslateTransform _pageMove;
 
+        /// <summary>背景"液态流体"的总动画。窗口失焦时暂停，别在用户干别的活时白烧 GPU。</summary>
+        private Storyboard _fluidStory;
+
+        /// <summary>背景层视差（幅度大，方向与鼠标相反）</summary>
+        private TranslateTransform _fluidParallax;
+
+        /// <summary>
+        /// 上一次用于背景视差的方向值。鼠标每秒能触发上百次事件，
+        /// 每次都重启一次动画会让背景"抖"而不是"滑" —— 只有变化足够明显时才发新动画。
+        /// </summary>
+        private double _lastNx = double.NaN;
+        private double _lastNy = double.NaN;
+
+
         /// <summary>SolidWorks 宿主。离屏预览时为 null，此时页面显示"没有打开的文档"。</summary>
         private IToolboxHost _host;
 
@@ -64,11 +78,18 @@ namespace ConvenientToolbox.UI2
             // 右下角的版本号
             VersionText.Text = "v" + ConvenientToolbox.Core.AppVersion.Display;
 
+            InitFluid();
+
             if (!string.IsNullOrEmpty(_onlyTag))
             {
                 // 单页窗口：把左侧导航整列收起来，工作区直接铺满
                 Rail.Visibility = Visibility.Collapsed;
                 RailCol.Width = new GridLength(0);
+
+                // 单页时内容直接贴窗口边缘，6px 边距看着像"没做完"。
+                // 加宽到 18px，卡片才有"浮在窗口里"的感觉。
+                PageHost.Margin = new Thickness(18, 10, 18, 6);
+                StatusBar.Margin = new Thickness(18, 0, 18, 14);
 
                 _currentTag = _onlyTag;
                 ShowPage(_onlyTag, false);
@@ -216,12 +237,124 @@ namespace ConvenientToolbox.UI2
         }
 
         /// <summary>窗口被激活时刷新页头（用户可能在 SolidWorks 里换了文档）</summary>
+        private void InitFluid()
+        {
+            // 诊断开关：NOFLUID=1 时整层流体隐藏，用来判断"黑屏是不是流体层造成的"。
+            // 正常使用不会设置这个变量。
+            // 诊断开关：强制软件渲染。用来区分"界面真的黑"和"截图抓不到 D3D 画面"。
+            // 正常使用不设置；设了以后画面会变慢，但任何截图工具都能抓到。
+            if (System.Environment.GetEnvironmentVariable("CONVENIENTTOOLBOX_SOFTWARE_RENDER") == "1")
+            {
+                try { System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; }
+                catch { }
+            }
+
+            if (System.Environment.GetEnvironmentVariable("CONVENIENTTOOLBOX_NOFLUID") == "1")
+            {
+                FluidRoot.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            _fluidParallax = new TranslateTransform();
+            FluidLayer.RenderTransform = _fluidParallax;
+
+            // 【刻意不挂内容层视差】试过给 PageHost 加 ±4.5px 的鼠标跟随，
+            // 实机第一反应是"整个页面框架在晃"—— 看着像窗口没固定住，而不是有深度。
+            // 界面在用户干活时必须完全静止，深度感只留给背景。
+
+            _fluidStory = TryFindResource("FluidAnim") as Storyboard;
+            if (_fluidStory != null)
+            {
+                // isControllable=true：这样才能在窗口失焦时 Pause / 回来时 Resume。
+                // 离屏渲染时窗口没有句柄，Begin 可能抛异常 —— 吃掉就行，
+                // 静态图看的是色块位置，不需要它在动。
+                try { _fluidStory.Begin(this, true); } catch { }
+            }
+
+            MouseMove += OnShellMouseMove;
+        }
+
+        /// <summary>
+        /// 鼠标视差：**只作用在背景**，而且幅度很小（±7px）。
+        ///
+        /// 【为什么内容层不参与】第一版让内容跟着鼠标移动 ±4.5px，结果用户的感受是
+        /// "整个页面框架在晃"—— 卡片、表格、按钮全在一起漂，像是窗口没固定住。
+        /// 累计十几年的经验都是这样：持续跟随型动效只在"展示型界面"里好看，
+        /// 一个每天要盯着看几百个零件的工具里，它只会让人头晕。
+        /// 现在只有背后的流体层会随鼠标轻轻偏移，前景纹丝不动。
+        /// </summary>
+        private void OnShellMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            double w = ActualWidth <= 0 ? 1 : ActualWidth;
+            double h = ActualHeight <= 0 ? 1 : ActualHeight;
+
+            Point p = e.GetPosition(this);
+            double nx = p.X / w * 2 - 1;   // -1 .. 1
+            double ny = p.Y / h * 2 - 1;
+
+            // 节流：方向变化超过 4% 才重新发动画。
+            // 鼠标每秒能触发 100+ 次 MouseMove，次次重启动画的结果是"抖"，
+            // 而不是"滑"—— 这也是第一版观感不舒服的一个隐藏原因。
+            bool moved = double.IsNaN(_lastNx) ||
+                         Math.Abs(nx - _lastNx) > 0.04 || Math.Abs(ny - _lastNy) > 0.04;
+
+            if (moved)
+            {
+                _lastNx = nx;
+                _lastNy = ny;
+
+                // 幅度从 ±20/±14 收到 ±7/±5：还能看出背景比前景"慢半拍"，但绝对不会晃眼。
+                Glide(_fluidParallax, -nx * 7, -ny * 5, 420);
+            }
+
+            // 磁吸：主按钮朝鼠标偏一点点（只动按钮自己，不动它所在的容器）
+            UpdateMagnet(e);
+        }
+
+        private static void Glide(TranslateTransform t, double x, double y, int ms)
+        {
+            if (t == null) return;
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var dur = TimeSpan.FromMilliseconds(ms);
+
+            t.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(x, dur) { EasingFunction = ease });
+            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, dur) { EasingFunction = ease });
+        }
+
+        /// <summary>Ctrl+K 呼出命令面板。Esc 关闭（在面板自己的输入框里处理）</summary>
+        protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+
+            if (e.Key == System.Windows.Input.Key.K &&
+                (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
+            {
+                ShowPalette();
+                e.Handled = true;
+            }
+        }
+
         protected override void OnActivated(EventArgs e)
         {
             base.OnActivated(e);
 
+            try { if (_fluidStory != null) _fluidStory.Resume(this); } catch { }
+
             FrameworkElement page = PageHost.Content as FrameworkElement;
             if (page != null) RefreshPageDocument(page);
+        }
+
+        /// <summary>
+        /// 窗口失焦（用户在 SolidWorks 里干活）就停掉背景漂移。
+        /// 一个常驻的 30fps 动画在后台跑，等于让用户的笔记本一直多耗一点电，
+        /// 这种"看不见的开销"最容易让人对插件印象变差。
+        /// </summary>
+        protected override void OnDeactivated(EventArgs e)
+        {
+            base.OnDeactivated(e);
+
+            try { if (_fluidStory != null) _fluidStory.Pause(this); } catch { }
         }
 
         /// <summary>

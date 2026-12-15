@@ -6,6 +6,7 @@ using ConvenientToolbox.Addin;
 using ConvenientToolbox.Core;
 using ConvenientToolbox.UI.Dialogs;
 using ConvenientToolbox.UI2.ViewModels;
+using ConvenientToolbox.UI2.Controls;
 
 namespace ConvenientToolbox.UI2.Views
 {
@@ -17,7 +18,7 @@ namespace ConvenientToolbox.UI2.Views
     /// 那个窗口是整条链路上唯一会动 DLL 文件的地方，暂时不重画 ——
     /// 换外观的收益远小于"替换失败导致插件装不回去"的风险。
     /// </summary>
-    public partial class UpdaterView : UserControl
+    public partial class UpdaterView : UserControl, IPaletteSource
     {
         private UpdaterViewModel _vm;
 
@@ -205,6 +206,30 @@ namespace ConvenientToolbox.UI2.Views
                     catch { return null; }
                 }
             }
+        }
+
+        /// <summary>页面向命令面板交底（Ctrl+K 里能看到这些动作）</summary>
+        public System.Collections.Generic.IEnumerable<PaletteEntry> GetPalette()
+        {
+            yield return new PaletteEntry("检查更新", "去 GitHub 看有没有新版本", delegate
+            {
+                if (_vm.CheckCommand.CanExecute(null)) _vm.CheckCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("立即更新", "下载并安装新版本（会重启 SolidWorks）", delegate
+            {
+                if (_vm.UpdateCommand.CanExecute(null)) _vm.UpdateCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("打开发布页", "在浏览器里查看所有版本", delegate
+            {
+                if (_vm.OpenReleasesCommand.CanExecute(null)) _vm.OpenReleasesCommand.Execute(null);
+            });
+
+            yield return new PaletteEntry("卸载插件", "从 SolidWorks 里移除本插件", delegate
+            {
+                if (_vm.UninstallCommand.CanExecute(null)) _vm.UninstallCommand.Execute(null);
+            });
         }
     }
 }
