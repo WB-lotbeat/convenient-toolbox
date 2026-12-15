@@ -165,7 +165,7 @@ namespace ConvenientToolbox.UI2.Views
             // 复位触发按钮的视觉：按下时的柔光/缩放由 Trigger 的动画驱动，
             // 面板一出现鼠标就被遮罩接走，Trigger 的退出动画在某些宿主里不执行，
             // 按钮会永久停在"按下"的样子（实机反馈：关掉面板后按钮一直没恢复）。
-            ResetButtonVisualsSoon();
+            ButtonVisualReset.AllSoon(this);
 
             NewTypeBox.Text = "";
             TypeLayer.Focus();
@@ -196,80 +196,6 @@ namespace ConvenientToolbox.UI2.Views
         /// 于是按钮会永久停在放大 1.05、柔光 0.26 的按下状态。
         /// 直接 BeginAnimation(..., null) 把动画摘掉、再把值写成本地值，最可靠。
         /// </summary>
-        /// <summary>
-        /// 复位按钮视觉：立即一次防闪现，280ms 后再定一次。
-        ///
-        /// 【为什么必须延时】按钮的 hover/pressed 动画由 Trigger 驱动，默认 HoldEnd。
-        /// 遮罩一出现，鼠标被接走，Trigger 的退出动画会在随后几十~几百毫秒内才跑完，
-        /// 并且可能把值再写回去一次。只复位一次会被它覆盖（实测：复位成 0 后又被写回 0.16）。
-        /// 280ms 覆盖最长的那条动画（0.22s），之后定音。
-        /// </summary>
-        private void ResetButtonVisualsSoon()
-        {
-            ResetAllButtonVisuals();
-
-            DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
-            t.Tick += delegate
-            {
-                t.Stop();
-                ResetAllButtonVisuals();
-            };
-            t.Start();
-        }
-
-        /// <summary>
-        /// 把本页所有按钮的模板动画清掉、恢复常态。
-        /// 只在覆盖层打开/关闭时调用（一次几十个控件，开销可忽略）。
-        /// </summary>
-        private void ResetAllButtonVisuals()
-        {
-            foreach (Button b in FindAllButtons(this))
-                ResetButtonVisual(b);
-        }
-
-        private static System.Collections.Generic.IEnumerable<Button> FindAllButtons(DependencyObject root)
-        {
-            if (root == null) yield break;
-
-            int n = VisualTreeHelper.GetChildrenCount(root);
-            for (int i = 0; i < n; i++)
-            {
-                DependencyObject c = VisualTreeHelper.GetChild(root, i);
-                Button b = c as Button;
-                if (b != null) yield return b;
-
-                foreach (Button inner in FindAllButtons(c))
-                    yield return inner;
-            }
-        }
-
-        private static void ResetButtonVisual(Button b)
-        {
-            if (b == null) return;
-
-            try
-            {
-                // 【用"动画回位"而不是"清掉动画"】
-                // 清掉动画（BeginAnimation(..., null)）虽然能把值立刻设回去，
-                // 但它会把 Trigger 挂着的动画一起摘掉；万一以后 Trigger 不再重发，
-                // hover 就再也不亮了。用一条新的短动画回位则不会破坏任何原有链条 ——
-                // 之后 Trigger 再触发时，新启动的动画天然覆盖这一条。
-                TimeSpan dur = TimeSpan.FromMilliseconds(120);
-
-                ScaleTransform sc = b.Template.FindName("sc", b) as ScaleTransform;
-                if (sc != null)
-                {
-                    sc.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, dur));
-                    sc.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, dur));
-                }
-
-                Border glow = b.Template.FindName("glow", b) as Border;
-                if (glow != null)
-                    glow.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, dur));
-            }
-            catch { }
-        }
-
         private void AnimateCardIn()
         {
             // 先给最终值：动画中途失败/不推进时，卡片也是正常大小，不会缩成看不见。
@@ -304,7 +230,7 @@ namespace ConvenientToolbox.UI2.Views
             TypeLayer.BeginAnimation(UIElement.OpacityProperty, null);
             TypeLayer.Opacity = 1;                 // 复位，下次打开从满不透明开始
             TypeLayer.Visibility = Visibility.Collapsed;
-            ResetAllButtonVisuals();
+            ButtonVisualReset.All(this);
         }
 
         private void TypeLayer_MouseDown(object sender, MouseButtonEventArgs e)
@@ -504,7 +430,7 @@ namespace ConvenientToolbox.UI2.Views
             // 【为什么要复位两次】Trigger 的退出动画是在遮罩出现之后才触发的，
             // 只复位一次会被那些动画重新写一遍值（实测：复位成 0，随后又被写回 0.16）。
             // 所以立即复位一次防闪现，再在消息队列排空后强制复位一次定音。
-            ResetButtonVisualsSoon();
+            ButtonVisualReset.AllSoon(this);
 
             layer.Visibility = Visibility.Visible;
             layer.Opacity = 0;

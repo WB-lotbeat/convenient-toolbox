@@ -18,6 +18,33 @@ namespace ConvenientToolbox.UI2
     /// </summary>
     public partial class ShellWindow
     {
+        #region 按钮视觉归位（全局兜底）
+
+        /// <summary>
+        /// 任何按钮被点过之后，稍后把它的视觉放回常态。
+        ///
+        /// 【为什么在窗口层做】逐页去修是不行的：四个页面各有各的按钮，
+        /// 今天修好这个、明天新加一个又漏。挂在窗口上一个类处理，全窗口所有按钮
+        /// （含以后新增的）都自动覆盖。
+        ///
+        /// 【它修的是什么】点按钮 → 弹出 WinForms 对话框 / WPF 遮罩 / 打开新窗口，
+        /// 鼠标被抢走，Trigger 的退出动画不执行，按钮就永久停在"按下"的样子：
+        /// 放大 1.05、盖一层柔光 —— 看着像灰掉了。
+        /// </summary>
+        private void HookButtonVisualReset()
+        {
+            AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
+                       new RoutedEventHandler(OnAnyButtonClick), true);
+        }
+
+        private void OnAnyButtonClick(object sender, RoutedEventArgs e)
+        {
+            Button b = e.OriginalSource as Button;
+            ButtonVisualReset.OneSoon(b);
+        }
+
+        #endregion
+
         #region 磁吸（②）
 
         private Button _magnetCurrent;

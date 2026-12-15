@@ -79,6 +79,7 @@ namespace ConvenientToolbox.UI2
             VersionText.Text = "v" + ConvenientToolbox.Core.AppVersion.Display;
 
             InitFluid();
+            HookButtonVisualReset();   // 任何按钮点完后自动归位，全窗口生效
 
             if (!string.IsNullOrEmpty(_onlyTag))
             {

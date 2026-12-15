@@ -147,6 +147,7 @@
       <DependentUpon>ShellWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="UI2\Controls\Interactions.cs" />
+    <Compile Include="UI2\Controls\ButtonVisualReset.cs" />
     <Compile Include="UI2\ViewModels\MvvmBase.cs" />
     <Compile Include="UI2\ViewModels\PartRowVm.cs" />
     <Compile Include="UI2\ViewModels\TypeChoiceVm.cs" />
